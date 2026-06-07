@@ -1,0 +1,30 @@
+package com.example.minifeed.playback
+
+import com.example.minifeed.data.FeedItem
+
+data class FeedPlaybackState(
+    val activeIndex: Int = -1,
+    val activeResourceId: String? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 1L,
+    val playing: Boolean = false,
+    val preparing: Boolean = false,
+    val buffering: Boolean = false,
+    val speed: Float = 1f,
+    val error: String? = null,
+    val discoverySummary: String = ""
+)
+
+data class PlaybackSnapshot(
+    val index: Int,
+    val resourceId: String,
+    val positionMs: Long,
+    val playWhenReady: Boolean,
+    val speed: Float
+)
+
+data class FeedPageHandle(
+    val index: Int,
+    val item: FeedItem,
+    val playerView: androidx.media3.ui.PlayerView
+)

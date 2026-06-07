@@ -1,0 +1,24 @@
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+
+# Local tool output
+.reasonix/
+
+# Android / Gradle generated files
+**/.gradle/
+**/build/
+**/.kotlin/
+**/.cxx/
+**/.externalNativeBuild/
+local.properties
+
+# Android Studio local workspace files
+**/.idea/
+
+# Logs and generated packages
+*.log
+*.apk
+*.aab

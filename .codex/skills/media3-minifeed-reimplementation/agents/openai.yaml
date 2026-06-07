@@ -1,0 +1,7 @@
+interface:
+  display_name: "Media3 MiniFeed 重构"
+  short_description: "用成熟播放器重实现短视频 Feed"
+  brand_color: "#2563EB"
+  default_prompt: "Use $media3-minifeed-reimplementation to migrate MiniFeed to AndroidX Media3 while preserving preload, cache, weak-network, lifecycle, and acceptance evidence requirements."
+policy:
+  allow_implicit_invocation: true

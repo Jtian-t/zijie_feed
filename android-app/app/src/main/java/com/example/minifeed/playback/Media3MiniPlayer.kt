@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import com.example.minifeed.data.SourceType
@@ -68,9 +69,17 @@ class Media3MiniPlayer(
     private var prepareStartedMs = 0L
     private var rebufferStartedMs: Long? = null
     private var rebufferStartPositionMs = 0L
+    private var rebufferCount = 0
+    private var firstRebufferWindowMs = 0L
     private var lastBandwidthEstimateBps: Long? = null
     private var lastBandwidthLogMs = 0L
     private var lastPlayWhenReady = true
+    private val weakNetworkPolicy = WeakNetworkPolicy()
+    private var lastWeakNetworkDecision: WeakNetworkDecision? = null
+    private var lastSelfHealMs = 0L
+    private var requestedSpeed = 1f
+    private var lastVariantSwitchMs = 0L
+    private var lastReportedVideoHeight = 0
 
     fun prepare(
         resource: VideoResource,
@@ -83,6 +92,11 @@ class Media3MiniPlayer(
         firstReadyReported = false
         rebufferStartedMs = null
         rebufferStartPositionMs = 0L
+        rebufferCount = 0
+        firstRebufferWindowMs = 0L
+        lastWeakNetworkDecision = null
+        lastVariantSwitchMs = 0L
+        lastReportedVideoHeight = 0
         prepareStartedMs = System.currentTimeMillis()
         activeResource = resource
         activePlayerView?.player = null
@@ -100,6 +114,7 @@ class Media3MiniPlayer(
             preparing = true,
             buffering = false,
             speed = speed,
+            requestedSpeed = speed,
             error = null
         )
         exoPlayer.stop()
@@ -226,8 +241,19 @@ class Media3MiniPlayer(
     }
 
     fun setSpeed(speed: Float) {
-        player?.playbackParameters = PlaybackParameters(speed, 1f)
-        mutableState.value = mutableState.value.copy(speed = speed)
+        requestedSpeed = speed
+        val effectiveSpeed = effectiveSpeedForCurrentConditions(speed)
+        player?.playbackParameters = PlaybackParameters(effectiveSpeed, 1f)
+        mutableState.value = mutableState.value.copy(speed = effectiveSpeed, requestedSpeed = speed)
+        activeResource?.let {
+            metrics.playback(
+                PlaybackMetric(
+                    event = "speed",
+                    itemId = it.id,
+                    detail = "requested=$speed effective=$effectiveSpeed bandwidthBps=${lastBandwidthEstimateBps ?: -1} bufferAhead=${bufferAheadMs()}"
+                )
+            )
+        }
     }
 
     fun snapshot(activeIndex: Int): PlaybackSnapshot? {
@@ -266,7 +292,6 @@ class Media3MiniPlayer(
             setParameters(
                 buildUponParameters()
                     .setMaxVideoSizeSd()
-                    .setForceLowestBitrate(true)
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             )
         }
@@ -304,6 +329,7 @@ class Media3MiniPlayer(
         ) {
             if (bitrateEstimate > 0) {
                 lastBandwidthEstimateBps = bitrateEstimate
+                applyWeakNetworkDecision(bitrateEstimate)
             }
             val now = System.currentTimeMillis()
             if (now - lastBandwidthLogMs >= BANDWIDTH_LOG_INTERVAL_MS) {
@@ -331,6 +357,34 @@ class Media3MiniPlayer(
                     detail = detail
                 )
             )
+            maybeSelfHeal(detail)
+        }
+
+        override fun onVideoInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: DecoderReuseEvaluation?
+        ) {
+            val height = format.height
+            if (lastReportedVideoHeight > 0 && height > 0 && height != lastReportedVideoHeight) {
+                lastVariantSwitchMs = System.currentTimeMillis()
+                weakNetworkPolicy.onVariantSwitch()
+                metrics.playback(
+                    PlaybackMetric(
+                        event = "variant_switch",
+                        itemId = activeResource?.id,
+                        detail = "from=${lastReportedVideoHeight}p to=${height}p bitrate=${format.bitrate} codecs=${format.codecs}"
+                    )
+                )
+            }
+            if (height > 0) lastReportedVideoHeight = height
+            metrics.playback(
+                PlaybackMetric(
+                    event = "video_format",
+                    itemId = activeResource?.id,
+                    detail = "w=${format.width} h=${format.height} bitrate=${format.bitrate} codecs=${format.codecs}"
+                )
+            )
         }
 
         override fun onAudioCodecError(
@@ -353,6 +407,9 @@ class Media3MiniPlayer(
             elapsedMs: Long
         ) {
             if (droppedFrameCount > 30) {
+                if (requestedSpeed <= 1.01f) {
+                    maybeSelfHeal("dropped_frames=$droppedFrameCount elapsed=$elapsedMs")
+                }
                 metrics.playback(
                     PlaybackMetric(
                         event = "dropped_frames",
@@ -399,9 +456,21 @@ class Media3MiniPlayer(
                     if (resource != null && firstReadyReported && rebufferStartedMs == null) {
                         rebufferStartedMs = System.currentTimeMillis()
                         rebufferStartPositionMs = position
+                        val aheadMs = bufferAheadMs()
+                        val isDecodingStall = aheadMs > DECODING_STALL_BUFFER_THRESHOLD
+                        if (!isDecodingStall) recordRebuffer()
+                        applyWeakNetworkDecision(lastBandwidthEstimateBps ?: -1L, isDecodingStall)
+                        if (requestedSpeed > 1.01f) {
+                            downgradeSpeedDuringRebuffer()
+                        }
+                        if (!isDecodingStall) {
+                            maybeSelfHeal("rebuffer_count=$rebufferCount")
+                        } else {
+                            maybeSelfHeal("decoding_stall ahead=${aheadMs}ms")
+                        }
                         metrics.playback(
                             PlaybackMetric(
-                                event = "rebuffer_start",
+                                event = if (isDecodingStall) "decoding_stall" else "rebuffer_start",
                                 itemId = resource.id,
                                 positionMs = position,
                                 detail = playbackDiagnostics(exo, "state=buffering")
@@ -435,8 +504,21 @@ class Media3MiniPlayer(
                     }
                 }
                 Player.STATE_ENDED -> {
-                    exo?.seekTo(0L)
-                    if (exo?.playWhenReady == true) exo.play()
+                    val duration = exo?.duration?.takeIf { it > 0 } ?: resource?.durationMs ?: 0L
+                    val position = exo?.currentPosition ?: mutableState.value.positionMs
+                    if (duration > 0L && position >= duration - END_LOOP_TOLERANCE_MS) {
+                        exo?.seekTo(0L)
+                        if (exo?.playWhenReady == true) exo.play()
+                    } else {
+                        metrics.playback(
+                            PlaybackMetric(
+                                event = "ended_ignored",
+                                itemId = resource?.id,
+                                positionMs = position,
+                                detail = "duration=$duration"
+                            )
+                        )
+                    }
                 }
                 Player.STATE_IDLE -> {
                     reportRebufferEndIfNeeded(exo, resource)
@@ -503,6 +585,129 @@ class Media3MiniPlayer(
         )
     }
 
+    private fun recordRebuffer() {
+        val now = System.currentTimeMillis()
+        if (firstRebufferWindowMs == 0L || now - firstRebufferWindowMs > REBUFFER_WINDOW_MS) {
+            firstRebufferWindowMs = now
+            rebufferCount = 1
+        } else {
+            rebufferCount += 1
+        }
+    }
+
+    private fun maybeSelfHeal(reason: String) {
+        val exo = player ?: return
+        val resource = activeResource ?: return
+        val now = System.currentTimeMillis()
+        if (!firstReadyReported) return
+        if (requestedSpeed > 1.01f && !reason.startsWith("codec=")) return
+        if (now - lastSelfHealMs < SELF_HEAL_COOLDOWN_MS) return
+        val shouldHeal = rebufferCount >= SELF_HEAL_REBUFFER_THRESHOLD ||
+            reason.startsWith("dropped_frames=") ||
+            reason.startsWith("codec=")
+        if (!shouldHeal) return
+        lastSelfHealMs = now
+        val position = exo.currentPosition.coerceAtLeast(0L)
+        metrics.playback(
+            PlaybackMetric(
+                event = "video_self_heal",
+                itemId = resource.id,
+                positionMs = position,
+                detail = reason
+            )
+        )
+        rebuildForPlaybackRecovery(exo, resource, position)
+    }
+
+    private fun effectiveSpeedForCurrentConditions(requested: Float): Float {
+        return SpeedPolicy.effectiveSpeed(requested, lastBandwidthEstimateBps, bufferAheadMs())
+    }
+
+    private fun downgradeSpeedDuringRebuffer() {
+        if (requestedSpeed <= 1.01f) return
+        val exo = player ?: return
+        requestedSpeed = 1f
+        exo.playbackParameters = PlaybackParameters(1f, 1f)
+        mutableState.value = mutableState.value.copy(speed = 1f, requestedSpeed = 1f)
+        metrics.playback(
+            PlaybackMetric(
+                event = "speed_downgrade",
+                itemId = activeResource?.id,
+                positionMs = exo.currentPosition,
+                detail = "rebuffer bandwidthBps=${lastBandwidthEstimateBps ?: -1} bufferAhead=${bufferAheadMs()}"
+            )
+        )
+    }
+
+    private fun bufferAheadMs(): Long {
+        val exo = player ?: return 0L
+        return (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0L)
+    }
+
+    private fun rebuildForPlaybackRecovery(exoPlayer: ExoPlayer, resource: VideoResource, positionMs: Long) {
+        val shouldPlay = exoPlayer.playWhenReady
+        reportRebufferEndIfNeeded(exoPlayer, resource)
+        exoPlayer.stop()
+        activePlayerView?.player = null
+        activePlayerView?.player = exoPlayer
+        exoPlayer.setMediaItem(Media3SourceFactory.mediaItem(resource), positionMs)
+        // Use adaptive bandwidth; don't force lowest bitrate during recovery —
+        // the WeakNetworkPolicy will independently assess conditions and set
+        // track parameters via applyWeakNetworkDecision.
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .setMaxVideoSizeSd()
+            .build()
+        lastVariantSwitchMs = System.currentTimeMillis()
+        val forcedDecision = WeakNetworkDecision(
+            quality = NetworkQuality.POOR,
+            forceLowestBitrate = false,
+            maxVideoHeight = SELF_HEAL_MAX_HEIGHT,
+            reason = "self heal decoder recovery"
+        )
+        lastWeakNetworkDecision = forcedDecision
+        weakNetworkPolicy.onVariantSwitch()
+        exoPlayer.playWhenReady = shouldPlay
+        exoPlayer.playbackParameters = PlaybackParameters(mutableState.value.speed, 1f)
+        exoPlayer.prepare()
+    }
+
+    private fun applyWeakNetworkDecision(bitrateEstimateBps: Long, isDecodingStall: Boolean = false) {
+        val exo = player ?: return
+        val decision = weakNetworkPolicy.update(bitrateEstimateBps, rebufferCount, isDecodingStall)
+        if (decision == lastWeakNetworkDecision) return
+        if (lastVariantSwitchMs > 0L) {
+            val elapsedSinceSwitch = System.currentTimeMillis() - lastVariantSwitchMs
+            if (elapsedSinceSwitch < VARIANT_SWITCH_COOLDOWN_MS) {
+                metrics.playback(
+                    PlaybackMetric(
+                        event = "network_quality_cooldown",
+                        itemId = activeResource?.id,
+                        detail = "skipped quality=${decision.quality} cooldown=${elapsedSinceSwitch}/${VARIANT_SWITCH_COOLDOWN_MS}ms bps=$bitrateEstimateBps"
+                    )
+                )
+                return
+            }
+        }
+        lastWeakNetworkDecision = decision
+        val builder = exo.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .setForceLowestBitrate(decision.forceLowestBitrate)
+            .setMaxVideoSize(Int.MAX_VALUE, decision.maxVideoHeight)
+        exo.trackSelectionParameters = builder.build()
+        lastVariantSwitchMs = System.currentTimeMillis()
+        weakNetworkPolicy.onVariantSwitch()
+        metrics.playback(
+            PlaybackMetric(
+                event = "network_quality",
+                itemId = activeResource?.id,
+                detail = "quality=${decision.quality} lowest=${decision.forceLowestBitrate} maxH=${decision.maxVideoHeight} bps=$bitrateEstimateBps ${decision.reason}"
+            )
+        )
+    }
+
     private fun rebuildForSeek(exoPlayer: ExoPlayer, resource: VideoResource, positionMs: Long) {
         val shouldPlay = exoPlayer.playWhenReady
         lastPlayWhenReady = shouldPlay
@@ -542,8 +747,10 @@ class Media3MiniPlayer(
                         fastSeekableStartMs = fastWindow.startMs,
                         fastSeekableEndMs = fastWindow.endMs,
                         durationMs = duration,
+                        videoHeight = lastReportedVideoHeight,
                         playing = exo.isPlaying,
-                        buffering = exo.playbackState == Player.STATE_BUFFERING
+                        buffering = exo.playbackState == Player.STATE_BUFFERING,
+                        speed = exo.playbackParameters.speed
                     )
                 }
                 delay(PROGRESS_INTERVAL_MS)
@@ -575,5 +782,12 @@ class Media3MiniPlayer(
         const val BANDWIDTH_LOG_INTERVAL_MS = 10_000L
         const val TAIL_CACHE_BYTES = 512L * 1024L
         const val MIN_FILE_BYTES_FOR_MOOV_CACHE = 5L * 1024L * 1024L
+        const val REBUFFER_WINDOW_MS = 12_000L
+        const val SELF_HEAL_REBUFFER_THRESHOLD = 3
+        const val SELF_HEAL_COOLDOWN_MS = 20_000L
+        const val SELF_HEAL_MAX_HEIGHT = 360
+        const val END_LOOP_TOLERANCE_MS = 1_500L
+        const val VARIANT_SWITCH_COOLDOWN_MS = 15_000L
+        const val DECODING_STALL_BUFFER_THRESHOLD = 8_000L
     }
 }

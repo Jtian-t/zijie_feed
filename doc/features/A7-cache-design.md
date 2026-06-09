@@ -1,102 +1,48 @@
-# A7 三级缓存 — 设计与实现
+# A7 三级缓存设计
 
-## 概述
+## 目标
 
-实现内存 + 磁盘 + 网络三级缓存，LRU 淘汰策略，支持断点续传。
+实现内存、磁盘、网络三级缓存，并把运行时内存峰值控制在 200 MB 预算内。当前版本完成代码路径和静态校验，真实内存峰值还需要真机或 profiler 验证。
 
-## 架构
+## 三级缓存
 
-```
-┌─────────────────────────────────────┐
-│ 第 1 级: 内存                        │
-│ ExoPlayer Runtime Buffer            │
-│ 短8-90s / 长12-300s (DefaultLoadControl) │
-│ 滑动窗口, 自动淘汰                    │
-├─────────────────────────────────────┤
-│ 第 2 级: 磁盘                        │
-│ SimpleCache + LRU Evictor           │
-│ 512MB 上限, 自动淘汰最久未用          │
-│ 支持断点续传 (CacheSpan)             │
-├─────────────────────────────────────┤
-│ 第 3 级: 网络                        │
-│ OkHttpDataSource                    │
-│ 8s connect / 30s read / 60s call    │
-│ 支持 Range 请求, 重定向               │
-└─────────────────────────────────────┘
-```
+| 层级 | 实现 | 用途 | 预算 |
+|---|---|---|---:|
+| L1 内存 | `MemoryTierCache` | playlist、key、init、小资源 | 24 MB |
+| L2 磁盘 | Media3 `SimpleCache` + `LeastRecentlyUsedCacheEvictor` | MP4/HLS 播放缓存、预热数据 | 512 MB |
+| L3 网络 | OkHttp + Media3 `CacheDataSource` upstream | 缓存未命中时请求源站 | 15s connect / 30s read / 60s call |
 
-## 缓存管线
+## 200 MB 内存预算
 
-```
-Media3 数据请求
-  → CacheDataSource.read()
-      ├── 缓存命中 → 直接返回磁盘数据
-      └── 缓存未命中 → UpstreamDataSource (OkHttp)
-           → 下载 → 写入 SimpleCache → 返回
-               └── 下一次相同请求 → 命中
-```
+`AdvancedCachePolicy` 定义：
 
-## 实现细节
+- `MEMORY_PEAK_BUDGET_BYTES = 200 MB`
+- `MEMORY_TIER_BYTES = 24 MB`
+- `SMALL_RESOURCE_MEMORY_LIMIT_BYTES = 512 KB`
 
-### 磁盘缓存 (SimpleCache)
+`Media3CacheManager.cacheBudgetSnapshot()` 采样：
 
-```kotlin
-// Media3CacheManager.kt
-val simpleCache = SimpleCache(
-    cacheDir = File(cacheDir, "media3-playback-cache"),
-    evictor = LeastRecentlyUsedCacheEvictor(512 * 1024 * 1024), // 512MB
-    databaseProvider = StandaloneDatabaseProvider(context)
-)
-```
+- 当前 heap 使用量；
+- 历史峰值；
+- L1 内存缓存占用；
+- L1/L2/总体内存预算。
 
-- **LRU 淘汰**: 超过 512MB 时自动淘汰最久未访问的缓存项
-- **断点续传**: `CacheSpan` 记录已缓存的范围, 网络中断后可从断点继续
-- **容错**: `FLAG_IGNORE_CACHE_ON_ERROR` — 缓存读取失败时 fallback 到网络
+`memoryPut()` 会在写入前判断 projected heap 是否仍低于 200 MB；超出则拒绝进入 L1，资源仍可进入 L2 磁盘缓存。
 
-### 缓存键规范化 (CacheKeyNormalizer)
+## LRU 策略
 
-```
-原始 URL:
-https://cdn.example.com/video.mp4?token=abc123&quality=720p&expires=1700000000
+`MemoryTierCache` 使用 access-order `LinkedHashMap`，超过预算时淘汰最久未访问项。磁盘层使用 Media3 LRU evictor。
 
-规范化后:
-https://cdn.example.com/video.mp4?quality=720p
-```
+## 断点续传
 
-剥离 `token`, `signature`, `expires`, `x-amz-*` 等易变参数，按字母序排列剩余参数。确保同一资源的多次请求命中同一缓存。
+磁盘层依赖 Media3 `SimpleCache` 和 `CacheDataSource`：
 
-### 网络层 (OkHttp)
+- 已缓存 span 可直接复用；
+- 未缓存区间继续走 upstream；
+- `FLAG_IGNORE_CACHE_ON_ERROR` 保证缓存读异常时回退网络。
 
-```kotlin
-OkHttpClient.Builder()
-    .connectTimeout(8, SECONDS)   // 建立连接
-    .readTimeout(30, SECONDS)     // 读取数据 (HLS segment 下载宽容度)
-    .callTimeout(60, SECONDS)     // 整体超时
-    .retryOnConnectionFailure(true)
-```
+## 代码位置
 
-### 内存层 (ExoPlayer Buffer) — 动态策略
-
-```kotlin
-// 短视频 (<5min):
-DefaultLoadControl.Builder()
-    .setBufferDurationsMs(8_000, 90_000, 3_000, 5_000)
-
-// 长视频 (≥5min):
-DefaultLoadControl.Builder()
-    .setBufferDurationsMs(12_000, 300_000, 3_000, 10_000)
-```
-
-按 `resource.durationMs` 在 `prepare()` 时动态选择。切换时长类别时重建 ExoPlayer 以应用新 LoadControl。长视频 300s 前瞻窗口避免中后段 buffer 耗尽。
-
-## 验收标准
-
-- 重复观看场景缓存命中率 ≥ 90%
-- 缓存目录大小 ≤ 512MB
-- 断点续传: 网络中断后恢复下载不从头开始
-
-## 实现文件
-
-- [Media3CacheManager.kt](../app/src/main/java/com/example/minifeed/media/Media3CacheManager.kt)
-- [CacheKeyNormalizer.kt](../app/src/main/java/com/example/minifeed/media/CacheKeyNormalizer.kt)
-- [Media3MiniPlayer.kt](../app/src/main/java/com/example/minifeed/playback/Media3MiniPlayer.kt) (buffer 配置)
+- `android-app/app/src/main/java/com/example/minifeed/media/AdvancedCachePolicy.kt`
+- `android-app/app/src/main/java/com/example/minifeed/media/Media3CacheManager.kt`
+- `android-app/app/src/test/java/com/example/minifeed/media/MemoryTierCacheTest.kt`

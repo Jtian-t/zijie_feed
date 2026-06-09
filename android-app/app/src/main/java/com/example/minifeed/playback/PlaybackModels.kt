@@ -9,11 +9,15 @@ data class FeedPlaybackState(
     val bufferedPositionMs: Long = 0L,
     val fastSeekableStartMs: Long = 0L,
     val fastSeekableEndMs: Long = 0L,
+    val activeAheadPreloadEndMs: Long = 0L,
+    val cacheBudgetSummary: String = "",
     val durationMs: Long = 1L,
     val playing: Boolean = false,
     val preparing: Boolean = false,
     val buffering: Boolean = false,
+    val videoHeight: Int = 0,
     val speed: Float = 1f,
+    val requestedSpeed: Float = 1f,
     val error: String? = null,
     val discoverySummary: String = ""
 )

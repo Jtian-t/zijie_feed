@@ -28,22 +28,49 @@ class PlayerSlotCoordinator(
     private var activeIndex = -1
     private var snapshot: PlaybackSnapshot? = null
     private var userPaused = false
+    private var latestPreloadStatus = PreloadStatus()
 
     init {
         scope.launch {
             player.state.collect { playerState ->
+                preloader.onPlaybackBusyChanged(playerState.preparing || playerState.buffering)
+                feedItems.getOrNull(activeIndex)?.let { activeItem ->
+                    preloader.setActiveBufferWindow(
+                        positionMs = playerState.positionMs,
+                        bufferedPositionMs = playerState.bufferedPositionMs
+                    )
+                    preloader.setCurrentVariantHeight(playerState.videoHeight)
+                    preloader.onActivePlaybackProgress(
+                        resource = activeItem.resource,
+                        positionMs = playerState.positionMs,
+                        bufferedPositionMs = playerState.bufferedPositionMs
+                    )
+                }
                 mutableState.value = mutableState.value.copy(
                     activeResourceId = playerState.activeResourceId,
                     positionMs = playerState.positionMs,
                     bufferedPositionMs = playerState.bufferedPositionMs,
                     fastSeekableStartMs = playerState.fastSeekableStartMs,
                     fastSeekableEndMs = playerState.fastSeekableEndMs,
+                    activeAheadPreloadEndMs = latestPreloadStatus.activeAheadEndMs,
                     durationMs = playerState.durationMs,
                     playing = playerState.playing,
                     preparing = playerState.preparing,
                     buffering = playerState.buffering,
                     speed = playerState.speed,
+                    requestedSpeed = playerState.requestedSpeed,
                     error = playerState.error
+                )
+            }
+        }
+        scope.launch {
+            preloader.status.collect { status ->
+                latestPreloadStatus = status
+                mutableState.value = mutableState.value.copy(
+                    activeAheadPreloadEndMs = status.activeAheadEndMs,
+                    cacheBudgetSummary = status.cacheBudget?.let { budget ->
+                        "cache mem=${budget.heapUsedBytes / MB}MB peak=${budget.peakHeapUsedBytes / MB}MB l1=${budget.memoryTierBytes / MB}MB"
+                    }.orEmpty()
                 )
             }
         }
@@ -97,6 +124,7 @@ class PlayerSlotCoordinator(
             bufferedPositionMs = startPosition,
             fastSeekableStartMs = startPosition,
             fastSeekableEndMs = startPosition,
+            activeAheadPreloadEndMs = startPosition,
             durationMs = item.resource.durationMs,
             preparing = true,
             buffering = false,
@@ -105,7 +133,12 @@ class PlayerSlotCoordinator(
             error = null
         )
         player.prepare(item.resource, handle.playerView, startPosition, shouldPlay, speed)
-        preloader.onActiveItemChanged(index, feedItems)
+        scope.launch {
+            kotlinx.coroutines.delay(NEXT_ITEM_PRELOAD_DELAY_MS)
+            if (activeIndex == index) {
+                preloader.onActiveItemChanged(index, feedItems)
+            }
+        }
         metrics.playback(
             com.example.minifeed.metrics.PlaybackMetric(
                 event = "page_selected",
@@ -135,6 +168,14 @@ class PlayerSlotCoordinator(
 
     fun onBackgrounded() {
         snapshot = player.snapshot(activeIndex)
+        metrics.playback(
+            com.example.minifeed.metrics.PlaybackMetric(
+                event = "background_release",
+                itemId = snapshot?.resourceId,
+                positionMs = snapshot?.positionMs,
+                detail = "playWhenReady=${snapshot?.playWhenReady} speed=${snapshot?.speed}"
+            )
+        )
         player.release()
         mutableState.value = mutableState.value.copy(
             playing = false,
@@ -147,11 +188,24 @@ class PlayerSlotCoordinator(
     fun onForegrounded() {
         val restore = snapshot ?: return
         val attached = attachedPages[restore.index] ?: return
+        metrics.playback(
+            com.example.minifeed.metrics.PlaybackMetric(
+                event = "foreground_restore",
+                itemId = restore.resourceId,
+                positionMs = restore.positionMs,
+                detail = "playWhenReady=${restore.playWhenReady} speed=${restore.speed}"
+            )
+        )
         selectPage(attached.index, reason = "foreground-restore")
     }
 
     fun release() {
         scope.launch { preloader.cancel() }
         player.release()
+    }
+
+    private companion object {
+        const val MB = 1024L * 1024L
+        const val NEXT_ITEM_PRELOAD_DELAY_MS = 300L
     }
 }

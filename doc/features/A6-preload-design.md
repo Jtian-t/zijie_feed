@@ -1,120 +1,71 @@
-# A6 智能预加载 — 设计与实现
+# A6 智能预加载设计
 
-## 概述
+## 目标
 
-实现自定义 N=3 个视频的预加载策略。在用户观看当前视频时，后台对后续视频进行缓存预热，减少滑动切换后的首帧等待时间。
+预加载分为两类，并且两类任务互相独立、可取消、可统计：
 
-## 策略模型
+1. **后续视频预热**：当前视频被选中后，预热 `activeIndex + 1..3` 的视频，降低滑到下一条后的首帧等待。
+2. **当前视频后段预热**：播放当前视频时，根据当前播放位置和真实 buffer 位置，主动预热更靠后的区间，降低长视频中后段 seek 或继续播放时的等待。
 
-### 角色优先级
+本轮只完成代码路径和静态校验，未做真机弱网/播放验收。
 
-| 优先级 | 角色 | 预加载量 | 触发条件 |
-|--------|------|----------|----------|
-| P0 | ACTIVE_STARTUP | 由 ExoPlayer 自行管理 | 当前页选中 |
-| P1 | NEXT_NEAR | 3 MB | activeIndex + 1 |
-| P2 | NEXT_FAR | 1 MB × 2 | activeIndex + 2, +3 |
+## 调度模型
 
-### 触发与取消
+`Media3PreloadController` 使用两条任务队列：
 
-```
-用户滑动 → selectPage(targetIndex)
-  → player.prepare(currentResource)         // P0: 立即播放
-  → preloader.onActiveItemChanged(targetIndex)
-      → activeJob?.cancel()                 // 取消上一页的预加载任务
-      → warm(item[targetIndex+1], 3MB)      // P1
-      → warm(item[targetIndex+2], 1MB)      // P2
-      → warm(item[targetIndex+3], 1MB)      // P2
+| 队列 | 类型 | 触发 | 取消 |
+|---|---|---|---|
+| `nextItemsJob` | `PreloadKind.NEXT_ITEM` | `PlayerSlotCoordinator.selectPage()` 调用 `onActiveItemChanged()` | 切换页面、后台、release |
+| `activeAheadJob` | `PreloadKind.ACTIVE_AHEAD` | 播放进度更新后调用 `onActivePlaybackProgress()` | 新的 active-ahead 计划、后台、release |
 
-取消条件:
-  - 用户滑动到新页面 → cancel 旧协程
-  - App 进入后台 → cancel 全部
-  - ensureActive() 检查协程是否被取消
-```
+后续视频预热参数：
 
-## HLS 预热流程
+| 位置 | 预算 |
+|---|---:|
+| `activeIndex + 1` | 3 MB |
+| `activeIndex + 2` | 1 MB |
+| `activeIndex + 3` | 1 MB |
 
-这是最复杂的部分。HLS 预热不是简单的"下载 N 字节"，而是需要解析 playlist 结构，按 segment 序列有针对性地预热。
+当前视频后段预热参数：
 
-```
-warmHls(resource)
-  │
-  ├── 1. 下载 master playlist (256KB)
-  │      → HlsPlaylistParser.parse()
-  │
-  ├── 2. 识别 playlist 类型
-  │      ├── HlsMediaPlaylist (单层) → 直接用
-  │      └── HlsMultivariantPlaylist (多层)
-  │           ├── selectVariant() → 选最低码率 variant
-  │           └── selectAudioRendition() → 独立音频轨
-  │
-  ├── 3. 下载 media playlist(s) (256KB each)
-  │      → video playlist + audio playlist (如有)
-  │
-  ├── 4. 按 segment 顺序预热 (CacheWriter)
-  │      for each segment:
-  │        ├── 检查 EXT-X-KEY (加密) → 预热密钥 (16KB)
-  │        ├── 计算 byteRange (offset + length)
-  │        ├── seen set 去重 (key@offset:length)
-  │        └── CacheWriter.cache() → 写入 SimpleCache
-  │
-  └── 5. 达到 maxBytes 或 segment 耗尽 → 结束
-```
+| 参数 | 值 |
+|---|---:|
+| 触发间隔 | 目标位置比当前 buffer 至少领先 12s |
+| 目标位置 | 当前播放位置 + 45s |
+| MP4 单次预算 | 4 MB |
+| HLS 策略 | 当前视频 active-ahead 暂停；后续视频仍可预热 playlist/key/init/明确 byte-range |
+| 冷却 | 8s |
+| 去重 | 同一资源目标位置至少前进 15s 才允许下一次 active-ahead |
+| 播放保护 | 播放器 preparing/buffering 时取消预热；切页后延迟 1.5s 再启动后续视频预热 |
 
-## MP4 预热
+## HLS 安全策略
 
-```
-warmMp4(resource)
-  → CacheWriter 从 position=0 开始缓存
-  → 缓存 maxBytes 字节到 SimpleCache
-  → 后续播放时 CacheDataSource 命中 → 零网络延迟
-```
+HLS 不再做任意长度的半截 TS 片段缓存，因为之前出现过 `PesReader Unexpected start code prefix`、音频噪声、画面异常等风险。当前策略是：
 
-## Segment 级去重
+- master playlist、media playlist、key、init segment 可进入预热；
+- 有明确 `EXT-X-BYTERANGE` 且能完整落入预算的段可缓存；
+- 没有明确 byte-range 的普通媒体段默认跳过；
+- `ENABLE_FULL_HLS_MEDIA_SEGMENT_WARMING = false`，后续真机验证稳定后才能打开。
+- `ENABLE_HLS_ACTIVE_AHEAD_PRELOAD = false`，因为当前视频 HLS active-ahead 如果只能反复预热 playlist，会和播放读取抢 IO，导致 rebuffer 增多。
+- 后续视频 HLS 预热只在当前播放稳定后启动，避免和首帧加载、rebuffer 抢同一个缓存/网络通道。
 
-```kotlin
-val identity = "$cacheKey@$byteOffset:$byteLength"
-if (!seen.add(identity)) return  // 已预热, 跳过
-```
+## UI 显示
 
-同一 URL 的同一 byteRange 只预热一次。这对 HLS 尤其重要——video 和 audio playlist 可能引用相同的基础 URL，去重避免重复下载。
+`FeedPlaybackState` 新增：
 
-## 分层预加载量设计
+- `bufferedPositionMs`
+- `fastSeekableStartMs`
+- `fastSeekableEndMs`
+- `activeAheadPreloadEndMs`
 
-| 距离 | 量 | 覆盖时长 (1Mbps) | 理由 |
-|------|-----|-------------------|------|
-| +1 (近端) | 3 MB | ~24 秒 | 用户最可能滑到, 需覆盖足够播放时长 |
-| +2/+3 (远端) | 1 MB | ~8 秒 | 覆盖首帧 + 初始 buffer, 用户快速滑动时有效 |
+进度条 secondary progress 使用 `max(fastSeekableEndMs, activeAheadPreloadEndMs)`。其中：
 
-## 当前视频尾部预热
+- `fastSeekableEndMs` 来自 ExoPlayer 真实 buffer 位置，表示当前可快速 seek 的安全窗口；
+- `activeAheadPreloadEndMs` 来自业务预热任务完成后的目标区间，表示后段已有缓存准备。
 
-除 Feed 后续视频预热外，`warmCurrentVideo()` 在长视频(≥5min)选中时触发，下载当前视频后续 segment 到共享 `SimpleCache`。
+## 代码位置
 
-```
-selectPage(index)
-  → player.prepare(currentResource)
-  → preloader.onActiveItemChanged(index)   // Feed 预热 (独立 activeJob)
-  → preloader.warmCurrentVideo(resource)   // 当前视频预热 (独立 currentVideoJob)
-```
-
-### 避免缓存写竞态
-
-`warmCurrentVideo` 和 ExoPlayer 共享 `SimpleCache`。两者同时下载相同 segment 会导致 cache entry 写入竞态 → TS 字节流损坏 → `PesReader: Unexpected start code prefix`。
-
-修复：跳过前 `CURRENT_VIDEO_SKIP_DURATION_MS`(300s) 的 segment——这些由 ExoPlayer 的缓冲窗口覆盖，预热从窗口之外开始。
-
-```
-ExoPlayer 负责:  [segment 0 ──── segment ~150]  ← 300s buffer 窗口
-warmCurrentVideo:              [segment 151 ──── 末尾]  ← 50 MiB
-```
-
-### 参数
-
-| 参数 | 值 | 说明 |
-|------|-----|------|
-| CURRENT_VIDEO_MIN_DURATION_MS | 300,000 (5min) | 只对长视频触发 |
-| CURRENT_VIDEO_MAX_BYTES | 50 MiB | 单次预热上限 |
-| CURRENT_VIDEO_SKIP_DURATION_MS | 300,000 (5min) | 跳过 ExoPlayer 缓冲窗口 |
-
-## 实现文件
-
-- [Media3PreloadController.kt](../app/src/main/java/com/example/minifeed/playback/Media3PreloadController.kt)
+- `android-app/app/src/main/java/com/example/minifeed/playback/Media3PreloadController.kt`
+- `android-app/app/src/main/java/com/example/minifeed/playback/PreloadModels.kt`
+- `android-app/app/src/main/java/com/example/minifeed/playback/PlayerSlotCoordinator.kt`
+- `android-app/app/src/main/java/com/example/minifeed/feed/VideoFeedAdapter.kt`

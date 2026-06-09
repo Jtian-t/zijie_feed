@@ -17,8 +17,10 @@ import java.util.concurrent.TimeUnit
 class Media3CacheManager(context: Context) {
     private val appContext = context.applicationContext
     private val databaseProvider = StandaloneDatabaseProvider(appContext)
-    private val cacheDir = File(appContext.cacheDir, "media3-playback-cache-v2")
+    private val cacheDir = File(appContext.cacheDir, "media3-playback-cache-v3")
     private val evictor = LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES)
+    private val memoryTier = MemoryTierCache(AdvancedCachePolicy.MEMORY_TIER_BYTES)
+    private var peakHeapUsedBytes = 0L
 
     val simpleCache: SimpleCache by lazy {
         SimpleCache(cacheDir, evictor, databaseProvider)
@@ -47,7 +49,42 @@ class Media3CacheManager(context: Context) {
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
+    fun memoryGet(key: String): ByteArray? = memoryTier.get(CacheKeyNormalizer.normalize(key))
+
+    fun memoryPut(key: String, bytes: ByteArray): Boolean {
+        recordHeapSample()
+        if (bytes.size > AdvancedCachePolicy.SMALL_RESOURCE_MEMORY_LIMIT_BYTES) return false
+        if (!isUnderMemoryBudget(bytes.size.toLong())) return false
+        return memoryTier.put(CacheKeyNormalizer.normalize(key), bytes)
+    }
+
+    fun cacheBudgetSnapshot(): CacheBudgetSnapshot {
+        val heapUsed = recordHeapSample()
+        return CacheBudgetSnapshot(
+            heapUsedBytes = heapUsed,
+            heapMaxBytes = Runtime.getRuntime().maxMemory(),
+            peakHeapUsedBytes = peakHeapUsedBytes,
+            memoryTierBytes = memoryTier.sizeBytes(),
+            memoryTierMaxBytes = AdvancedCachePolicy.MEMORY_TIER_BYTES,
+            diskTierMaxBytes = MAX_CACHE_BYTES,
+            memoryBudgetBytes = AdvancedCachePolicy.MEMORY_PEAK_BUDGET_BYTES
+        )
+    }
+
+    private fun isUnderMemoryBudget(incomingBytes: Long): Boolean {
+        val heapUsed = recordHeapSample()
+        val projected = heapUsed + memoryTier.sizeBytes() + incomingBytes
+        return projected <= AdvancedCachePolicy.MEMORY_PEAK_BUDGET_BYTES
+    }
+
+    private fun recordHeapSample(): Long {
+        val heapUsed = AdvancedCachePolicy.heapUsedBytes()
+        if (heapUsed > peakHeapUsedBytes) peakHeapUsedBytes = heapUsed
+        return heapUsed
+    }
+
     fun release() {
+        memoryTier.clear()
         runCatching { simpleCache.release() }
     }
 

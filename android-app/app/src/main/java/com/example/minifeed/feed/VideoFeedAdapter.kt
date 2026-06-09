@@ -204,7 +204,11 @@ class VideoFeedAdapter(
             view.centerIndicator.text = state.error ?: if (active) "已暂停" else ""
             val duration = if (active) state.durationMs else bound.resource.durationMs
             val position = if (active) state.positionMs else 0L
-            val bufferedEnd = if (active) state.fastSeekableEndMs else 0L
+            val bufferedEnd = if (active) {
+                maxOf(state.fastSeekableEndMs, state.activeAheadPreloadEndMs)
+            } else {
+                0L
+            }
             view.seekBar.max = duration.coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             if (!userSeeking) {
                 view.seekBar.progress = position.coerceIn(0L, view.seekBar.max.toLong()).toInt()
@@ -214,7 +218,9 @@ class VideoFeedAdapter(
                 .toInt()
             view.time.text = "${position.formatDuration()} / ${duration.formatDuration()}"
             if (!speedActive) view.showSpeed(state.speed, active && abs(state.speed - 1f) > 0.01f)
-            view.discovery.text = state.discoverySummary
+            view.discovery.text = listOf(state.discoverySummary, state.cacheBudgetSummary)
+                .filter { it.isNotBlank() }
+                .joinToString("  ")
         }
 
         fun resetSpeed() {
@@ -403,7 +409,7 @@ class VideoPageView(context: Context) : FrameLayout(context) {
     }
 
     fun showSpeed(speed: Float, visible: Boolean) {
-        speedBadge.text = "%.1fx".format(speed)
+        speedBadge.text = if (speed >= 1.95f) "2.0x" else "%.2gx".format(speed)
         speedBadge.visibility = if (visible) View.VISIBLE else View.GONE
     }
 

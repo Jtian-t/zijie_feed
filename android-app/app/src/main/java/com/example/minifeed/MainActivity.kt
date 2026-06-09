@@ -154,6 +154,7 @@ class MainActivity : Activity() {
             layoutManager = LinearLayoutManager(this@MainActivity, RecyclerView.VERTICAL, false)
             itemAnimator = null
             setHasFixedSize(true)
+            setItemViewCacheSize(FEED_VIEW_CACHE_SIZE)
             overScrollMode = RecyclerView.OVER_SCROLL_NEVER
         }
         val socialStore = LocalSocialStore(this)
@@ -222,5 +223,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(28), 0, dp(28), 0)
         }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+
+    private companion object {
+        const val FEED_VIEW_CACHE_SIZE = 5
     }
 }

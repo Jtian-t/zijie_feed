@@ -115,9 +115,11 @@ class VideoFeedAdapter(
         private var swipeHandled = false
         private var speedActive = false
         private var userSeeking = false
+        private var activeResourceId: String? = null
 
         private val longPressRunnable = Runnable {
-            if (!moved && !longPressed) {
+            val bound = item
+            if (!moved && !longPressed && !userSeeking && bound?.resource?.id == activeResourceId) {
                 longPressed = true
                 speedActive = true
                 coordinator.setSpeed(LONG_PRESS_SPEED)
@@ -161,6 +163,7 @@ class VideoFeedAdapter(
 
                 override fun onStartTrackingTouch(seekBar: SeekBar) {
                     userSeeking = true
+                    resetSpeed()
                 }
 
                 override fun onStopTrackingTouch(seekBar: SeekBar) {
@@ -191,6 +194,7 @@ class VideoFeedAdapter(
         fun render(state: FeedPlaybackState) {
             val bound = item ?: return
             val active = bound.resource.id == state.activeResourceId
+            activeResourceId = state.activeResourceId
             view.loading.visibility = if (active && (state.preparing || state.buffering)) View.VISIBLE else View.GONE
             view.centerIndicator.visibility = when {
                 active && state.error != null -> View.VISIBLE
@@ -200,10 +204,14 @@ class VideoFeedAdapter(
             view.centerIndicator.text = state.error ?: if (active) "已暂停" else ""
             val duration = if (active) state.durationMs else bound.resource.durationMs
             val position = if (active) state.positionMs else 0L
+            val bufferedEnd = if (active) state.fastSeekableEndMs else 0L
             view.seekBar.max = duration.coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             if (!userSeeking) {
                 view.seekBar.progress = position.coerceIn(0L, view.seekBar.max.toLong()).toInt()
             }
+            view.seekBar.secondaryProgress = bufferedEnd
+                .coerceIn(0L, view.seekBar.max.toLong())
+                .toInt()
             view.time.text = "${position.formatDuration()} / ${duration.formatDuration()}"
             if (!speedActive) view.showSpeed(state.speed, active && abs(state.speed - 1f) > 0.01f)
             view.discovery.text = state.discoverySummary
@@ -234,16 +242,11 @@ class VideoFeedAdapter(
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.x - downX
                     val dy = event.y - downY
-                    if (!moved && maxOf(abs(dx), abs(dy)) > touchSlop) {
+                    if (!moved && maxOf(abs(dx), abs(dy)) > touchSlop * MOVE_CANCEL_MULTIPLIER) {
                         moved = true
                         view.removeCallbacks(longPressRunnable)
-                        if (speedActive) {
-                            coordinator.setSpeed(1f)
-                            speedActive = false
-                            view.showSpeed(1f, visible = false)
-                        }
                     }
-                    if (!swipeHandled && abs(dy) > touchSlop * 4 && abs(dy) > abs(dx) * 1.2f) {
+                    if (!speedActive && !swipeHandled && abs(dy) > touchSlop * 4 && abs(dy) > abs(dx) * 1.2f) {
                         val direction = if (dy < 0f) 1 else -1
                         onSwipePage(bindingAdapterPosition, direction)
                         swipeHandled = true
@@ -274,6 +277,7 @@ class VideoFeedAdapter(
 
         private companion object {
             const val LONG_PRESS_SPEED = 2f
+            const val MOVE_CANCEL_MULTIPLIER = 4
         }
     }
 }
@@ -471,6 +475,7 @@ class VideoPageView(context: Context) : FrameLayout(context) {
             time.gravity = Gravity.END
             time.includeFontPadding = false
             seekBar.progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            seekBar.secondaryProgressTintList = android.content.res.ColorStateList.valueOf(PRELOAD_ACCENT)
             seekBar.thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
             seekBar.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x66FFFFFF)
             seekBar.splitTrack = false
@@ -752,6 +757,7 @@ class VideoPageView(context: Context) : FrameLayout(context) {
 
     private companion object {
         const val ACCENT = 0xFF00D1A7.toInt()
+        const val PRELOAD_ACCENT = 0x7F00D1A7
         const val LIKE = 0xFFFF3B5F.toInt()
         const val HEART_OUTLINE = "♡"
         const val HEART_FILLED = "♥"

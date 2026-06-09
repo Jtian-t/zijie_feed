@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 class Media3CacheManager(context: Context) {
     private val appContext = context.applicationContext
     private val databaseProvider = StandaloneDatabaseProvider(appContext)
-    private val cacheDir = File(appContext.cacheDir, "media3-playback-cache")
+    private val cacheDir = File(appContext.cacheDir, "media3-playback-cache-v2")
     private val evictor = LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES)
 
     val simpleCache: SimpleCache by lazy {
@@ -25,9 +25,10 @@ class Media3CacheManager(context: Context) {
     }
 
     private val okHttpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     private val upstreamFactory = DefaultDataSource.Factory(
@@ -40,6 +41,9 @@ class Media3CacheManager(context: Context) {
         CacheDataSource.Factory()
             .setCache(simpleCache)
             .setUpstreamDataSourceFactory(upstreamFactory)
+            .setCacheKeyFactory { dataSpec ->
+                CacheKeyNormalizer.normalize(dataSpec.key ?: dataSpec.uri.toString())
+            }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 

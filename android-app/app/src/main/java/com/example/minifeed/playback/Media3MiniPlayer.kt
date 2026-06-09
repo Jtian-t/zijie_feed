@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -14,8 +13,11 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import com.example.minifeed.data.SourceType
@@ -27,6 +29,7 @@ import com.example.minifeed.metrics.MetricsReporter
 import com.example.minifeed.metrics.PlaybackMetric
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +66,11 @@ class Media3MiniPlayer(
     private var progressJob: Job? = null
     private var firstReadyReported = false
     private var prepareStartedMs = 0L
+    private var rebufferStartedMs: Long? = null
+    private var rebufferStartPositionMs = 0L
+    private var lastBandwidthEstimateBps: Long? = null
+    private var lastBandwidthLogMs = 0L
+    private var lastPlayWhenReady = true
 
     fun prepare(
         resource: VideoResource,
@@ -73,6 +81,8 @@ class Media3MiniPlayer(
     ) {
         val exoPlayer = ensurePlayer()
         firstReadyReported = false
+        rebufferStartedMs = null
+        rebufferStartPositionMs = 0L
         prepareStartedMs = System.currentTimeMillis()
         activeResource = resource
         activePlayerView?.player = null
@@ -82,6 +92,9 @@ class Media3MiniPlayer(
         mutableState.value = mutableState.value.copy(
             activeResourceId = resource.id,
             positionMs = startPositionMs,
+            bufferedPositionMs = startPositionMs,
+            fastSeekableStartMs = startPositionMs,
+            fastSeekableEndMs = startPositionMs,
             durationMs = resource.durationMs.coerceAtLeast(1L),
             playing = false,
             preparing = true,
@@ -98,8 +111,9 @@ class Media3MiniPlayer(
         val mediaItem = Media3SourceFactory.mediaItem(resource)
         exoPlayer.setMediaItem(mediaItem, startPositionMs)
         exoPlayer.playWhenReady = playWhenReady
-        exoPlayer.prepare()
         exoPlayer.playbackParameters = PlaybackParameters(speed, 1f)
+        exoPlayer.prepare()
+        lastPlayWhenReady = playWhenReady
         startProgressTicker()
         metrics.playback(
             PlaybackMetric(
@@ -175,9 +189,40 @@ class Media3MiniPlayer(
         mutableState.value = mutableState.value.copy(playing = false)
     }
 
-    fun seekTo(positionMs: Long) {
-        player?.seekTo(positionMs)
-        mutableState.value = mutableState.value.copy(positionMs = positionMs, error = null)
+    fun seekTo(positionMs: Long): SeekDecision {
+        val currentState = mutableState.value
+        val decision = SeekStrategy.decide(
+            requestedPositionMs = positionMs,
+            durationMs = currentState.durationMs,
+            fastSeekableStartMs = currentState.fastSeekableStartMs,
+            fastSeekableEndMs = currentState.fastSeekableEndMs
+        )
+        val exo = player
+        val resource = activeResource
+        if (exo != null && resource?.sourceType == SourceType.HLS && !decision.isWithinPreload) {
+            rebuildForSeek(exo, resource, decision.targetMs)
+        } else {
+            exo?.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            exo?.seekTo(decision.targetMs)
+        }
+        mutableState.value = currentState.copy(
+            positionMs = decision.targetMs,
+            fastSeekableStartMs = decision.targetMs,
+            fastSeekableEndMs = if (decision.isWithinPreload) currentState.fastSeekableEndMs else decision.targetMs,
+            buffering = !decision.isWithinPreload,
+            error = null
+        )
+        resource?.let {
+            metrics.playback(
+                PlaybackMetric(
+                    event = "seek",
+                    itemId = it.id,
+                    positionMs = decision.targetMs,
+                    detail = "mode=${decision.mode} boundary=${decision.preloadedBoundaryMs}"
+                )
+            )
+        }
+        return decision
     }
 
     fun setSpeed(speed: Float) {
@@ -221,6 +266,7 @@ class Media3MiniPlayer(
             setParameters(
                 buildUponParameters()
                     .setMaxVideoSizeSd()
+                    .setForceLowestBitrate(true)
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             )
         }
@@ -250,6 +296,28 @@ class Media3MiniPlayer(
     }
 
     private val analyticsListener = object : AnalyticsListener {
+        override fun onBandwidthEstimate(
+            eventTime: AnalyticsListener.EventTime,
+            totalLoadTimeMs: Int,
+            totalBytesLoaded: Long,
+            bitrateEstimate: Long
+        ) {
+            if (bitrateEstimate > 0) {
+                lastBandwidthEstimateBps = bitrateEstimate
+            }
+            val now = System.currentTimeMillis()
+            if (now - lastBandwidthLogMs >= BANDWIDTH_LOG_INTERVAL_MS) {
+                lastBandwidthLogMs = now
+                metrics.playback(
+                    PlaybackMetric(
+                        event = "bandwidth_estimate",
+                        itemId = activeResource?.id,
+                        detail = "bps=$bitrateEstimate loadMs=$totalLoadTimeMs bytes=$totalBytesLoaded"
+                    )
+                )
+            }
+        }
+
         override fun onVideoCodecError(
             eventTime: AnalyticsListener.EventTime,
             error: Exception
@@ -294,6 +362,22 @@ class Media3MiniPlayer(
                 )
             }
         }
+
+        override fun onLoadError(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            error: IOException,
+            wasCanceled: Boolean
+        ) {
+            metrics.playback(
+                PlaybackMetric(
+                    event = "load_error",
+                    itemId = activeResource?.id,
+                    detail = "canceled=$wasCanceled type=${mediaLoadData.dataType} track=${mediaLoadData.trackType} uri=${loadEventInfo.uri} bytes=${loadEventInfo.bytesLoaded} ${error.message}"
+                )
+            )
+        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -302,16 +386,38 @@ class Media3MiniPlayer(
             val exo = player
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
+                    val position = exo?.currentPosition ?: mutableState.value.positionMs
+                    val fastWindow = fastSeekableWindow(exo, resource)
                     mutableState.value = mutableState.value.copy(
                         preparing = false,
                         buffering = true,
-                        positionMs = exo?.currentPosition ?: mutableState.value.positionMs
+                        positionMs = position,
+                        bufferedPositionMs = bufferedPosition(exo, resource),
+                        fastSeekableStartMs = fastWindow.startMs,
+                        fastSeekableEndMs = fastWindow.endMs
                     )
+                    if (resource != null && firstReadyReported && rebufferStartedMs == null) {
+                        rebufferStartedMs = System.currentTimeMillis()
+                        rebufferStartPositionMs = position
+                        metrics.playback(
+                            PlaybackMetric(
+                                event = "rebuffer_start",
+                                itemId = resource.id,
+                                positionMs = position,
+                                detail = playbackDiagnostics(exo, "state=buffering")
+                            )
+                        )
+                    }
                 }
                 Player.STATE_READY -> {
                     val duration = exo?.duration?.takeIf { it > 0 } ?: resource?.durationMs ?: 1L
+                    val fastWindow = fastSeekableWindow(exo, resource)
+                    reportRebufferEndIfNeeded(exo, resource)
                     mutableState.value = mutableState.value.copy(
                         durationMs = duration,
+                        bufferedPositionMs = bufferedPosition(exo, resource),
+                        fastSeekableStartMs = fastWindow.startMs,
+                        fastSeekableEndMs = fastWindow.endMs,
                         preparing = false,
                         buffering = false,
                         playing = exo?.isPlaying == true,
@@ -333,6 +439,7 @@ class Media3MiniPlayer(
                     if (exo?.playWhenReady == true) exo.play()
                 }
                 Player.STATE_IDLE -> {
+                    reportRebufferEndIfNeeded(exo, resource)
                     mutableState.value = mutableState.value.copy(
                         playing = false,
                         buffering = false
@@ -354,10 +461,14 @@ class Media3MiniPlayer(
         override fun onPlayerError(error: PlaybackException) {
             val resource = activeResource
             val errorMsg = error.message ?: error.errorCodeName
+            reportRebufferEndIfNeeded(player, resource)
             mutableState.value = mutableState.value.copy(
                 playing = false,
                 preparing = false,
                 buffering = false,
+                bufferedPositionMs = 0L,
+                fastSeekableStartMs = 0L,
+                fastSeekableEndMs = 0L,
                 error = errorMsg
             )
             metrics.playback(
@@ -378,6 +489,45 @@ class Media3MiniPlayer(
         }
     }
 
+    private fun reportRebufferEndIfNeeded(exo: ExoPlayer?, resource: VideoResource?) {
+        val startedMs = rebufferStartedMs ?: return
+        rebufferStartedMs = null
+        metrics.playback(
+            PlaybackMetric(
+                event = "rebuffer_end",
+                itemId = resource?.id,
+                positionMs = exo?.currentPosition ?: rebufferStartPositionMs,
+                elapsedMs = System.currentTimeMillis() - startedMs,
+                detail = playbackDiagnostics(exo, "startPos=$rebufferStartPositionMs")
+            )
+        )
+    }
+
+    private fun rebuildForSeek(exoPlayer: ExoPlayer, resource: VideoResource, positionMs: Long) {
+        val shouldPlay = exoPlayer.playWhenReady
+        lastPlayWhenReady = shouldPlay
+        metrics.playback(
+            PlaybackMetric(
+                event = "seek_rebuild",
+                itemId = resource.id,
+                positionMs = positionMs,
+                detail = "hls network jump"
+            )
+        )
+        exoPlayer.stop()
+        exoPlayer.setMediaItem(Media3SourceFactory.mediaItem(resource), positionMs)
+        exoPlayer.playWhenReady = shouldPlay
+        exoPlayer.playbackParameters = PlaybackParameters(mutableState.value.speed, 1f)
+        exoPlayer.prepare()
+    }
+
+    private fun playbackDiagnostics(exo: ExoPlayer?, extra: String): String {
+        val position = exo?.currentPosition?.coerceAtLeast(0L) ?: mutableState.value.positionMs
+        val buffered = exo?.bufferedPosition?.takeIf { it > 0 } ?: position
+        val bufferAhead = (buffered - position).coerceAtLeast(0L)
+        return "pos=$position buffered=$buffered ahead=$bufferAhead bandwidthBps=${lastBandwidthEstimateBps ?: -1} $extra"
+    }
+
     private fun startProgressTicker() {
         progressJob?.cancel()
         progressJob = scope.launch {
@@ -385,8 +535,12 @@ class Media3MiniPlayer(
                 val exo = player
                 if (exo != null && activeResource != null) {
                     val duration = exo.duration.takeIf { it > 0 } ?: activeResource?.durationMs ?: 1L
+                    val fastWindow = fastSeekableWindow(exo, activeResource)
                     mutableState.value = mutableState.value.copy(
                         positionMs = exo.currentPosition.coerceAtLeast(0L),
+                        bufferedPositionMs = bufferedPosition(exo, activeResource),
+                        fastSeekableStartMs = fastWindow.startMs,
+                        fastSeekableEndMs = fastWindow.endMs,
                         durationMs = duration,
                         playing = exo.isPlaying,
                         buffering = exo.playbackState == Player.STATE_BUFFERING
@@ -397,12 +551,28 @@ class Media3MiniPlayer(
         }
     }
 
+    private fun bufferedPosition(exo: ExoPlayer?, resource: VideoResource?): Long {
+        val duration = exo?.duration?.takeIf { it > 0 } ?: resource?.durationMs ?: 1L
+        return exo?.bufferedPosition
+            ?.takeIf { it > 0 }
+            ?.coerceIn(0L, duration)
+            ?: 0L
+    }
+
+    private fun fastSeekableWindow(exo: ExoPlayer?, resource: VideoResource?): FastSeekableWindow {
+        val duration = exo?.duration?.takeIf { it > 0 } ?: resource?.durationMs ?: 1L
+        val position = exo?.currentPosition?.coerceIn(0L, duration) ?: mutableState.value.positionMs
+        val buffered = bufferedPosition(exo, resource)
+        return FastSeekableWindowStrategy.compute(duration, position, buffered, resource?.sourceType)
+    }
+
     private companion object {
-        const val MIN_BUFFER_MS = 8_000
-        const val MAX_BUFFER_MS = 30_000
+        const val MIN_BUFFER_MS = 15_000
+        const val MAX_BUFFER_MS = 90_000
         const val BUFFER_FOR_PLAYBACK_MS = 3_000
-        const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 5_000
+        const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 8_000
         const val PROGRESS_INTERVAL_MS = 250L
+        const val BANDWIDTH_LOG_INTERVAL_MS = 10_000L
         const val TAIL_CACHE_BYTES = 512L * 1024L
         const val MIN_FILE_BYTES_FOR_MOOV_CACHE = 5L * 1024L * 1024L
     }

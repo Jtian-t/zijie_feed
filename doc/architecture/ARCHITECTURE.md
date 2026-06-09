@@ -1,257 +1,228 @@
-# Nova MiniFeed 架构文档
+# Nova MiniFeed 当前架构文档
 
-## 1. 整体分层
+更新时间：2026-06-09
+
+## 1. 范围说明
+
+当前项目采用 AndroidX Media3 / ExoPlayer 作为播放核心。它是一条产品化成熟播放器路线，不是原始题面要求的自研 `MediaCodec + SurfaceView/TextureView + AudioTrack + 本地代理` 路线。
+
+真机 smoke 已确认：模拟器上曾出现的第二个视频雪花/画面丢失但声音继续问题，在真机上未复现。该问题保留为模拟器软解码器风险。
+
+## 2. 整体分层
 
 ```text
-┌──────────────────────────────────────────┐
-│  UI Layer (feed/)                         │
-│  VideoFeedAdapter, VideoPageView          │
-├──────────────────────────────────────────┤
-│  Coordination (playback/)                  │
-│  PlayerSlotCoordinator                     │
-├──────────────────┬───────────────────────┤
-│  Playback        │  Preload              │
-│  Media3MiniPlayer│  Media3PreloadCtrl    │
-├──────────────────┴───────────────────────┤
-│  Media Layer (media/)                     │
-│  Media3CacheManager, Media3SourceFactory  │
-│  CacheKeyNormalizer                       │
-├──────────────────────────────────────────┤
-│  Data Layer (data/ + discovery/)          │
-│  CatalogRepository, ResourceDiscovery    │
-│  FeedResourceSelector, LocalSocialStore   │
-├──────────────────────────────────────────┤
-│  Infrastructure (metrics/, util/)         │
-│  MetricsReporter, ViewExtensions          │
-└──────────────────────────────────────────┘
+UI Layer
+  MainActivity
+  VideoFeedAdapter / VideoPageView
+    -> PlayerView, controls, like/comment UI
+
+Coordination Layer
+  PlayerSlotCoordinator
+    -> one active Media3MiniPlayer
+    -> Media3PreloadController
+    -> lifecycle snapshot/restore
+
+Playback Layer
+  Media3MiniPlayer
+    -> ExoPlayer
+    -> Player.Listener + AnalyticsListener
+    -> seek/speed/buffer/state mapping
+
+Media Layer
+  Media3SourceFactory
+  Media3CacheManager
+  CacheKeyNormalizer
+  AdvancedCachePolicy / MemoryTierCache
+
+Data and Discovery
+  CatalogRepository
+  ResourceDiscoveryService
+  ResourceProbe
+  FeedResourceSelector
+  LocalSocialStore
+
+Metrics
+  MetricsReporter
+    -> Logcat tags
+    -> filesDir/metrics/session-*.jsonl
 ```
 
-## 2. 启动流程
+## 3. 启动流程
 
-```
+```text
 MainActivity.onCreate()
-  → CatalogRepository.loadBootstrap()
-  → ResourceDiscoveryService.discover()
-      ├── dedupeByPlayableIdentity()   // URL 去重
-      ├── selectOnePerContent()        // 按内容家族选代表 (HLS 优先)
-      └── probe() × N                  // 并发探针验证
-  → CatalogRepository.buildFeed(resources, 10_000)
-      └── generateRounds()             // 第1轮顺序, 后续轮随机打乱
-  → PlayerSlotCoordinator(feedItems)
-  → VideoFeedAdapter + RecyclerView
+  -> MetricsReporter.init()
+  -> Media3CacheManager()
+  -> CatalogRepository.loadBootstrap()
+  -> ResourceDiscoveryService.discover()
+      -> trusted bootstrap + optional remote HTTPS catalogs
+      -> URL/content-family dedupe
+      -> HLS/MP4 probe
+      -> private/local network URL rejection
+  -> CatalogRepository.buildFeed(resources, 10_000)
+  -> PlayerSlotCoordinator(...)
+  -> VideoFeedAdapter + RecyclerView
+  -> selectPage(0, "initial")
 ```
 
-## 3. 播放核心
+## 4. Feed 与 active player
 
-### 3.1 Media3MiniPlayer
+RecyclerView 配置：
 
-单例 ExoPlayer, 页面切换时复用。
+- `LinearLayoutManager` vertical
+- `PagerSnapHelper`
+- `itemAnimator = null`
+- `setHasFixedSize(true)`
+- `setItemViewCacheSize(5)`
+- stable IDs in `VideoFeedAdapter`
 
-```
-prepare(resource, playerView, startPos, playWhenReady, speed)
-  → ensurePlayer()                    // 懒创建 ExoPlayer
-  → exoPlayer.stop()                  // 停止旧 item, 释放 audio session
-  → preCacheMp4Tail() [MP4 only]     // 异步预热 MOOV atom 到 SimpleCache
-  → setMediaItem() + set speed       // 先设 speed, 再 prepare (避免重配)
-  → exoPlayer.prepare()
-  → startProgressTicker()            // 250ms 定时更新 position/buffer
-```
+播放器策略：
 
-关键设计决策:
-- `playbackParameters` 在 `prepare()` **之前**设置, 避免音频解码器重配产生滋滋声
-- `stop()` 确保旧 audio session 完全释放, 防止跨视频音频污染
-- MP4 大文件(>5MB)播放前通过 `CacheDataSource` 拉尾部 512KB 到本地缓存
+- 全局只有一个 active `ExoPlayer`。
+- 相邻页面只持有 UI，不创建 warm player。
+- 页面切换时，`PlayerSlotCoordinator.selectPage()` 调用 `Media3MiniPlayer.prepare()`，把同一个 player 绑定到新的 `PlayerView`。
 
-### 3.2 Buffer 配置
+## 5. 播放流程
 
-动态策略——按视频时长选择参数：
-
-| 参数 | 短视频 (<5min) | 长视频 (≥5min) | 说明 |
-|------|---------------|----------------|------|
-| MIN_BUFFER_MS | 8,000 | 12,000 | rebuffer 后最低保留量 |
-| MAX_BUFFER_MS | 90,000 | **300,000** | 最大前瞻缓冲 |
-| BUFFER_FOR_PLAYBACK_MS | 3,000 | 3,000 | 首帧前需要攒的量 |
-| BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS | 5,000 | **10,000** | rebuffer 后恢复播放需要的量 |
-
-长视频使用更大的前瞻窗口（300s），避免播放到中后段时 buffer 耗尽。切换视频时如果时长类别变化，重建 ExoPlayer 以应用新的 LoadControl。
-
-### 3.3 PlayerSlotCoordinator
-
-管理 active player 与 RecyclerView 页面的绑定。
-
-```
-selectPage(index, reason)
-  → attachedPages[index]?.playerView
-  → player.prepare(resource, playerView, ...)
-  → preloader.onActiveItemChanged(index)
-
-attachPage(handle)    // RecyclerView onViewAttachedToWindow
-detachPage(index)     // RecyclerView onViewDetachedFromWindow
-
-onBackgrounded()      // snapshot + release player
-onForegrounded()      // restore from snapshot
-```
-
-### 3.4 Seek 策略 (SeekStrategy)
-
-```
-用户拖拽 SeekBar → seekTo(targetMs)
-  → SeekStrategy.decide(targetMs, durationMs, fastSeekableStartMs, fastSeekableEndMs)
-      ├── 在 fastSeekable 窗口内 → PRELOADED_SYNC
-      └── 在 fastSeekable 窗口外 → NETWORK_JUMP
-  → exoPlayer.stop()              // 完全释放 codec (不是 flush)
-  → exoPlayer.setMediaItem(item, targetMs)
-  → exoPlayer.prepare()           // 重建 codec 实例
-  → exoPlayer.playWhenReady = wasPlaying
-```
-
-**为什么不用 `seekTo()`?** 模拟器 `c2.goldfish.h264.decoder` 在 codec flush 后进入损坏状态，输出雪花/冻结帧。`seekTo()` 只做 flush；`stop()`+`prepare()` 彻底销毁并重建 codec 实例，确保干净的解码状态。
-
-FastSeekable 窗口计算 (FastSeekableWindowStrategy):
-```
-visibleEnd = min(bufferedPosition - safetyMargin, duration)
-safetyMargin: HLS=3s, MP4=1.5s
-```
-
-## 4. 预加载系统
-
-### 4.1 Media3PreloadController
-
-页面切换时对后续视频 + 当前长视频进行缓存预热。
-
-```
-selectPage(index)
-  → player.prepare(currentResource)
-  → preloader.onActiveItemChanged(index, feedItems)   // Feed 后续视频预热
-      → cancel 旧 feed 预热任务
-      → for i in 1..3:
-          ├── near (i=0): 3MB 预热
-          └── far  (i>0): 1MB 预热
-  → preloader.warmCurrentVideo(currentResource)        // 当前长视频尾部预热
-      → cancel 旧 currentVideoJob (独立 Job, 与 feed 预热不互相取消)
-      → if duration ≥ 5min:
-          ├── HLS → warmHls(resource, 50MB, skipInitialDurationMs=300s)
-          │       跳过前 300s segment (ExoPlayer 缓冲窗口已覆盖)
-          │       从窗口外开始预热 → 避免缓存写竞态
-          └── MP4 → warmSingleResource(resource, 0, 50MB)
-```
-
-### 4.2 HLS 预热细节
-
-- 解析 `HlsMultivariantPlaylist` → 选最低码率 variant
-- 检测独立 audio rendition → 额外预热音频 segment
-- 加密流: 预热 `EXT-X-KEY` URI
-- 去重: `seen` set 用 `key@offset:length` 做 segment 级去重
-- 取消: `ensureActive()` 检查协程状态
-
-## 5. 缓存架构
-
-### 5.1 三级缓存
-
-| 层 | 实现 | 淘汰策略 |
-|------|------|----------|
-| 内存 | ExoPlayer runtime buffer (短视频 8s/90s, 长视频 12s/300s) | 滑动窗口 |
-| 磁盘 | SimpleCache + CacheDataSource | LRU, 512MB 上限 |
-| 网络 | OkHttpDataSource (8s connect / 30s read / 60s call + retry) | N/A |
-
-### 5.2 缓存键规范化 (CacheKeyNormalizer)
-
-```
-https://example.com/video.mp4?token=abc&quality=720p&expires=123
-→ https://example.com/video.mp4?quality=720p
-```
-
-剥离 `token`, `signature`, `expires`, `x-amz-*` 等易变参数, 按字母序排列剩余参数。
-
-### 5.3 CacheDataSource 管线
-
-```
-Media3 请求 → CacheDataSource
-  ├── 命中 → 返回缓存数据
-  └── 未命中 → Upstream DataSource (OkHttp) → 写入 SimpleCache → 返回
-```
-
-## 6. 资源发现
-
-### 6.1 ResourceDiscoveryService
-
-```
-discover()
-  → bootstrap + remote catalogs
-  → dedupeByPlayableIdentity()   // URL 级去重
-  → selectOnePerContent()        // 内容家族级去重
-  → probe() × N                  // 并发验证
-  → 排序: verified 优先, STABLE 优先
-```
-
-### 6.2 selectOnePerContent 选择策略
-
-每组同内容家族中选一个代表:
-
-| 优先级 | 规则 |
-|--------|------|
-| 1 | HLS > MP4 (自适应) |
-| 2 | verified > unverified |
-| 3 | STABLE > EXPERIMENTAL |
-| 4 | 路径深度浅 (master playlist) |
-| 5 | URL 含 master/stream/variant (master 标记) |
-| 6 | URL 短 (同深度时) |
-
-### 6.3 ResourceProbe
-
-- MP4: Range `bytes=0-65535` + 检查 `ftyp` atom → 大文件额外验证 tail Range
-- HLS: GET playlist + 检查 `#EXTM3U` + `#EXT-X-STREAM-INF|#EXTINF`
-- 安全: 拒绝私有/本地网络 URL (防 SSRF)
-
-## 7. Feed 生成
-
-### 7.1 FeedResourceSelector
-
-按家族轮询排列, 确保同家族视频最大间隔:
+当前 `Media3MiniPlayer.prepare()` 顺序：
 
 ```text
-Input:  A1 A2 A3 B1 B2 C1
-Output: A1 B1 C1 A2 B2 A3
-        间隔≥2     间隔≥2
+ensurePlayer()
+reset playback state
+detach old PlayerView
+bind new PlayerView
+exoPlayer.stop()
+if MP4: preCacheMp4Tail(resource)
+setMediaItem(mediaItem, startPositionMs)
+set playWhenReady
+set PlaybackParameters(speed, pitch = 1f)
+prepare()
+start progress ticker
+log prepare
 ```
 
-### 7.2 buildFeed 轮次随机
+注意：`preCacheMp4Tail()` 当前在 `prepare()` 中同步执行。它能改善大 MP4 moov 在尾部时的启动稳定性，但在慢 CDN 上可能推迟真正的 `setMediaItem/prepare`，后续可考虑前移到预加载阶段或改为异步。
 
+## 6. Buffer 参数
+
+当前代码使用固定 LoadControl 参数：
+
+| 参数 | 当前值 |
+|---|---:|
+| `MIN_BUFFER_MS` | 15,000 |
+| `MAX_BUFFER_MS` | 90,000 |
+| `BUFFER_FOR_PLAYBACK_MS` | 3,000 |
+| `BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS` | 8,000 |
+
+这不是动态长短视频 buffer 策略。历史调试中曾尝试更激进的长视频 300s 前瞻窗口，但当前源码未启用。
+
+## 7. Seek 策略
+
+Seek 分两类：
+
+- 如果目标在 fast-seekable window 内，直接使用 `exoPlayer.seekTo()`。
+- 如果是 HLS 且目标不在预加载窗口内，执行 `rebuildForSeek()`：`stop()`、`setMediaItem(..., position)`、恢复 `playWhenReady`/speed、`prepare()`。
+
+这比“所有 seek 都 stop+prepare”更保守。模拟器上 `c2.goldfish` 软解码器可能在 flush 或 reconfigure 后出现雪花；真机 smoke 未复现该问题。
+
+## 8. 预加载
+
+`Media3PreloadController` 有两类任务，均在**当前视频播放期间**并行执行：
+
+| 任务 | 触发时机 | 预热对象 | 预算 |
+|---|---|---|---:|
+| `NEXT_ITEM` | 选中页面后立即启动（与 `player.prepare()` 并行，不等待首帧） | 后续 3 个视频的 HLS segment / MP4 头部 | +1: 8MB, +2/+3: 3MB |
+| `ACTIVE_AHEAD` | 播放进度每 250ms 更新一次 | **当前视频**播放点前方 45s 的 segment | 4MB |
+
+即：看视频 N 时，已经在下载视频 N+1/N+2/N+3 的数据到 `SimpleCache`；同时也在预热视频 N 自己前方未播放到的 segment。用户滑动到 N+1 时，数据已在本地磁盘缓存中。
+
+**竞态保护：**
+- `segmentOverlapsActiveBuffer()`：预热器每 250ms 获取播放器当前缓冲窗口 `[positionMs, bufferedPositionMs]`，跳过落入该窗口的 segment——播放器自己正在下载的 segment，预热器不碰
+- NEXT_ITEM 预热的是**不同视频 URL**，与当前视频的 segment 文件不重叠，不会触发 `SimpleCache` 内部锁竞争
+- 预热 `DataSpec` 携带 `FLAG_MIGHT_NOT_USE_FULL_NETWORK_SPEED`，TCP 拥塞控制自然偏向实时消费的播放器
+
+**已知局限：**
+- 弱网（<600Kbps）下预热和播放共享带宽，可能拖慢当前视频首帧。后续可在 `WeakNetworkPolicy` 判为 POOR 时暂停 `NEXT_ITEM` 预热，仅保留 `ACTIVE_AHEAD`
+
+## 9. 缓存架构
+
+| 层级 | 实现 | 说明 |
+|---|---|---|
+| L1 内存 | `MemoryTierCache` | 小资源缓存，24MB 上限，access-order LRU |
+| L2 磁盘 | Media3 `SimpleCache` | 512MB LRU |
+| L3 网络 | OkHttp + Media3 `DefaultDataSource` | 15s connect / 30s read / 60s call + retry |
+
+缓存 key 使用 `CacheKeyNormalizer.normalize()`，基于 URL 身份而不是 feed item id。这样 10,000 条 Feed identity 可共享同一真实资源缓存。
+
+## 10. 弱网策略
+
+弱网降级由两部分组成：
+
+- Media3 自带 HLS adaptive track selection。
+- 项目自定义 `WeakNetworkPolicy` 根据 `onBandwidthEstimate`、rebuffer 次数和 decoding stall 判定 quality，并设置：
+  - poor: force lowest bitrate, max height 360p
+  - moderate: max height 480p
+  - good: max height 720p
+
+当前代码没有启用历史尝试过的 `lockCurrentTrack()` 长按倍速锁分辨率方案。
+
+## 11. 生命周期
+
+```text
+onPause
+  -> PlayerSlotCoordinator.onBackgrounded()
+      -> player.snapshot(activeIndex)
+      -> player.release()
+      -> preloader.cancel()
+
+onResume
+  -> PlayerSlotCoordinator.onForegrounded()
+      -> selectPage(snapshot.index, "foreground-restore")
 ```
-第 1 轮 (0-6):   FeedResourceSelector.ordered() — 精心排列
-第 2 轮 (7-13):  shuffle(Random(1)) — 随机, 修复相邻同家族
-第 3 轮 (14-20): shuffle(Random(2)) — 再次随机
-...
-第 N 轮:         不同排列, 10,000 条无限滚动
-```
 
-## 8. 生命周期
+快照包含：
 
-```
-onPause → PlayerSlotCoordinator.onBackgrounded()
-  → player.snapshot()   // 保存 index, position, playWhenReady, speed
-  → player.release()    // 释放 ExoPlayer, codec, audio
-  → preloader.cancel()
+- active index
+- resource id
+- positionMs
+- playWhenReady
+- speed
 
-onResume → PlayerSlotCoordinator.onForegrounded()
-  → snapshot → selectPage(index, "foreground-restore")
-  → 恢复 position + play intent
-```
+## 12. Metrics
 
-## 9. 错误恢复
+Logcat tag：
 
-- **Fatal decoder 错误**: `onFatalPlaybackError` → `skipToNext()` 自动跳转
-- **Codec 错误**: `AnalyticsListener.onVideoCodecError` 记录 + `DefaultRenderersFactory` SW fallback
-- **Codec reconfig 防护** (长按倍速): `lockCurrentTrack()` 锁定当前分辨率, 防止 HLS variant 切换触发 codec reconfiguration 崩溃
-- **网络错误**: `CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR` + 自动重试
-- **缓存写竞态防护**: `warmCurrentVideo` 跳过 ExoPlayer 缓冲窗口内的 segment, 避免与播放器并发写同一 cache entry
-- **Seek codec 重建**: `seekTo()` 用 `stop()+prepare()` 代替 `seekTo()` (flush), 彻底销毁重建 codec 实例, 避免模拟器 flush 后花屏冻结
-- **PesReader warning**: Media3 TsExtractor 偶发字节失步后自动重同步, 无害日志噪音, 不影响播放
+- `MiniFeedPlayback`
+- `MiniFeedPreload`
+- `MiniFeedDiscovery`
 
-## 10. 指标
+JSONL 输出：
 
-MetricsReporter 双写:
-- **Logcat**: tag `MiniFeedPlayback` / `MiniFeedPreload` / `MiniFeedDiscovery`
-- **JSONL 文件**: `filesDir/metrics/session-*.jsonl`
+- `filesDir/metrics/session-*.jsonl`
 
-关键事件: `prepare`, `first_ready`, `buffering_end`, `error`, `codec_error`, `audio_underrun`, `dropped_frames`, `moov_cached`, `page_selected`, `seek`, `seek_reset`
+关键事件包括：
+
+- `prepare`
+- `first_ready`
+- `rebuffer_start`
+- `rebuffer_end`
+- `decoding_stall`
+- `dropped_frames`
+- `codec_error`
+- `load_error`
+- `video_self_heal`
+- `network_quality`
+- `page_selected`
+- `background_release`
+- `foreground_restore`
+
+## 13. 验收状态
+
+代码路径不等于验收完成。当前仍需补：
+
+- A1 首帧 < 800ms 的真机统计；
+- A7 cache hit rate、heap 峰值和磁盘 LRU 数据；
+- A8 边下边播和 seek 的 cache span 日志；
+- A9 Perfetto/Systrace 与 200 次滑动 0 crash；
+- A10 弱网 selected track/bitrate/height 证据；
+- A11 后台释放与前台恢复耗时日志。

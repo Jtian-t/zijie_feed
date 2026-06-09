@@ -1,85 +1,60 @@
-# A6 智能预加载策略文档
+# A6 智能预加载策略
 
-## 概述
+更新时间：2026-06-09
 
-Nova MiniFeed 的预加载策略基于 `Media3PreloadController`，利用 Media3 的 `CacheDataSource` 对即将观看的视频资源进行 cache warming。策略的设计目标是：在不显著增加网络带宽和磁盘 I/O 的前提下，减少用户滑动到下一个视频时的首帧等待时间。
+## 范围
 
-## 策略模型
+当前预加载基于 Media3 `CacheDataSource` / `CacheWriter` 做 cache warming。它服务于当前 Media3 产品路线，不是原题自研 `MediaExtractor` / 本地代理路线。
 
-### 角色优先级（从高到低）
+## 优先级模型
 
-| 优先级 | 角色 | 说明 | 预加载量 |
-|--------|------|------|----------|
-| P0 | ACTIVE_STARTUP | 当前正在播放的视频，由 `ExoPlayer` 自行管理 buffer | 播放器自动 |
-| P1 | NEXT_NEAR | 紧邻的下一个视频（activeIndex + 1） | 3 MB |
-| P2 | NEXT_FAR | 下下个视频（activeIndex + 2, +3） | 1 MB |
-| P3 | REPEATED_VIEW | 同一资源家族的重复观看（缓存命中验证用） | 不额外预加载 |
+| 优先级 | 角色 | 说明 | 当前预算 |
+|---|---|---|---:|
+| P0 | ACTIVE_STARTUP | 当前正在播放的视频，由 ExoPlayer 自行拉流和缓冲 | 播放器自动 |
+| P1 | NEXT_NEAR | 紧邻的下一个视频，`activeIndex + 1` | 8 MB |
+| P2 | NEXT_FAR | 下下个视频，`activeIndex + 2/+3` | 3 MB |
+| P3 | ACTIVE_AHEAD | 当前视频播放点前方更远区间 | 4 MB |
 
-### 预加载触发时机
+## 触发流程
 
-```
-用户滑动 → selectPage(targetIndex)
-  → player.prepare(currentResource)    // P0: 立即播放
-  → preloader.onActiveItemChanged(targetIndex, feedItems)
-      → cancel 之前未完成的预加载任务
-      → 对 targetIndex+1 做 3MB warm  (P1)
-      → 对 targetIndex+2 做 1MB warm  (P2)
-      → 对 targetIndex+3 做 1MB warm  (P2)
-```
+```text
+用户滑动 -> selectPage(targetIndex)
+  -> player.prepare(currentResource)
+  -> 立即触发，如果 activeIndex 未变化:
+       preloader.onActiveItemChanged(targetIndex, feedItems)
+         -> cancel 旧 nextItemsJob
+         -> 对 targetIndex+1 做 8MB warm
+         -> 对 targetIndex+2/+3 做 3MB warm
 
-### 预加载取消条件
-
-- 用户滑动到新页面 → 旧预加载任务被 cancel。
-- 用户滑动方向变化 → 不再在窗口内的预加载任务被 cancel。
-- App 进入后台 → 所有预加载任务被 cancel（`onBackgrounded()`）。
-
-## 关键技术细节
-
-### 1. URL 级去重
-
-预加载 key 使用 `CacheKeyNormalizer.normalize(url)`，不是 `feedItem.feedId`。同一个 URL 在同一个 generation 中只预加载一次，通过 `distinctBy { CacheKeyNormalizer.normalize(it.resource.url) }` 保证。
-
-```
-feedItems (10,000 identities)
-  → 去重后只有少数唯一的 resource URL
-  → 每个唯一 URL 的缓存数据被所有引用该 URL 的 feedItem 共享
+播放进度更新 -> onActivePlaybackProgress(resource, position, buffered)
+  -> 如果播放器不在 preparing/buffering
+  -> 如果 target(position + 45s) 至少领先真实 buffer 12s
+  -> 启动 ACTIVE_AHEAD 4MB warm
 ```
 
-### 2. CacheDataSource 管线
+## 去重与取消
 
-```
-Media3PreloadController
-  → CacheDataSource (read)
-      → 命中缓存 → 直接返回（无需网络请求）
-      → 未命中 → Upstream DataSource (OkHttp) 拉取 → 写入 SimpleCache
-```
+- 预加载 key 使用 `CacheKeyNormalizer.normalize(url)`，不是 `feedId`。
+- 后续视频窗口用 normalized URL 去重，同一个真实资源不重复预热。
+- App 进入后台时取消所有预加载任务。
+- 播放器 preparing/buffering 时取消预加载，避免抢首帧或 rebuffer 资源。
 
-预加载的数据通过 `DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION` 允许缓存分段，避免因 3MB 连续范围太大而失败。
+## HLS 策略
 
-### 3. 分层预加载量
+当前源码开启 HLS playlist/segment 级预热：
 
-| 距离 | 预加载量 | 覆盖时长（1Mbps 码率） | 理由 |
-|------|----------|------------------------|------|
-| +1 (近端) | 3 MB | ~24 秒 | 用户最可能滑到的下一个视频，需要覆盖足够的播放时长 |
-| +2, +3 (远端) | 1 MB | ~8 秒 | 用户快速滑动时可能到达，提供首帧和初始 buffer |
+- `ENABLE_FULL_HLS_MEDIA_SEGMENT_WARMING = true`
+- `ENABLE_HLS_ACTIVE_AHEAD_PRELOAD = true`
+- 解析 master/media playlist；
+- 选择接近当前播放高度的 variant，缺省时选低码率 variant；
+- 支持 key、init segment、audio rendition 和 media segment 预热；
+- segment 身份使用 `key@offset:length` 去重。
 
-### 4. 资源家族分散
+已知风险：在模拟器或弱网下，HLS segment 预热可能和 active playback 争抢网络、磁盘 I/O 或 `SimpleCache` 写入。2026-06-09 真机 smoke 未复现第二个视频雪花/画面丢失问题；后续仍需用 metrics 证明预加载没有引入 rebuffer。
 
-`FeedResourceSelector.ordered()` 确保相邻 feedItem 不来自同一 `contentFamilyKey`，避免预加载时对同一 CDN origin 发起过多并发请求。
+## 验收指标
 
-## 策略限制与未来改进
-
-| 当前限制 | 未来改进方向 |
-|----------|--------------|
-| 只看 forward（+1/+2/+3），不回看 | 保留 previous item 的缓存热度，支持方向变化 |
-| 预加载量与码率无关 | 根据资源 `bitrateKbps` 动态调整预加载字节数 |
-| 不考虑当前网络状况 | 集成 `BandwidthEstimator`，弱网时降低预加载量 |
-| 固定预加载 3 个 | 根据滑动速度动态调整预加载窗口大小 |
-| 不预加载当前位置的前一个 | 考虑用户向上滑的场景 |
-
-## 验收标准
-
-- 滑动到下一个视频的首帧时间 < 缓存命中场景下的本地读取延迟（通常 < 200ms）。
-- 预加载不引起当前视频播放的卡顿（网络带宽充足时）。
-- 弱网下预加载自动降级（P1 降为 1MB，P2 跳过）。
-- 相同 URL 不重复预加载。
+- 滑到下一条后的 `first_ready` elapsed 相比无预加载更低。
+- 预加载期间 active item 的 `rebuffer_start` 不增加。
+- 重复观看场景出现 cache hit，网络字节下降。
+- 弱网下能根据证据决定是否降低预热预算或关闭 HLS full segment warming。

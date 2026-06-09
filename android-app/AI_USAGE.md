@@ -116,7 +116,10 @@
 - AI 指出短视频场景（用户停留 5-30 秒）与长视频场景（用户停留数分钟）的 buffer 策略应不同：
   - 短视频：首帧前多攒一些（3 秒），减少播放中的 rebuffer 概率。
   - 长视频：首帧越快越好（500ms），边放边攒。
-- **最终调优**：`MIN_BUFFER_MS=8000, BUFFER_FOR_PLAYBACK_MS=3000, MAX_BUFFER_MS=30000`
+- 后续又针对 HLS、弱网和频繁切换场景提高了缓冲上限，当前源码固定配置为：
+  `MIN_BUFFER_MS=15000, MAX_BUFFER_MS=90000, BUFFER_FOR_PLAYBACK_MS=3000, BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS=8000`。
+
+历史上的 `8000/30000/3000` 是中间调参结果，不再代表当前实现。
 
 **教训**：框架默认参数是为通用场景设计的，不能盲目套用。特别是短视频 Feed 场景——用户随时可能滑走，与其"尽快开始然后卡顿"，不如"稍等一下但流畅播放"。
 
@@ -130,4 +133,4 @@
 | 3 | 资源发现策略 | 信任目录+probe，不爬取 | ✅ | 版权/安全/稳定性 |
 | 4 | 缓存键策略 | URL 规范化，非 feedId | ✅ | 10K items 共享少数字资源 |
 | 5 | UI 架构选型 | 传统 View vs Compose | ✅ (View) | PlayerView 生命周期更可控 |
-| 6 | Buffer 参数 | 初始500ms → 调优3000ms | ❌→✅ | 短视频场景与长视频 buffer 策略不同 |
+| 6 | Buffer 参数 | 初始500ms → 当前15s/90s/3s/8s | ❌→✅ | 短视频场景与弱网/HLS buffer 策略不同 |

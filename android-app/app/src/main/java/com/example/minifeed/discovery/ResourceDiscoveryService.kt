@@ -11,6 +11,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.minifeed.network.RetryInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -29,6 +30,7 @@ class ResourceDiscoveryService(
         .connectTimeout(2500, TimeUnit.MILLISECONDS)
         .readTimeout(3500, TimeUnit.MILLISECONDS)
         .callTimeout(5000, TimeUnit.MILLISECONDS)
+        .addInterceptor(RetryInterceptor(maxRetries = 2, backoffMs = 800L))
         .build()
 ) {
     suspend fun discover(): DiscoveryReport {

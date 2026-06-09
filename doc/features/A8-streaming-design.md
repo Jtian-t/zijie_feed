@@ -1,86 +1,89 @@
-# A8 边下边播 — 设计与实现
+# A8 边下边播设计与当前状态
 
-## 概述
+更新时间：2026-06-09
 
-实现 HTTP Range 请求 + 边下边播, 类似 AndroidVideoCache 思路但基于 Media3 自实现。
+## 范围说明
+
+当前实现使用 Media3 progressive MP4 / HLS 与 `CacheDataSource` 完成边下边播和边播边缓存。这是一条产品化 Media3 路线，不是原题要求的自建本地 HTTP 代理路线。
+
+因此：
+
+- 产品能力：MP4/HLS 可以按需拉取、播放并写入 `SimpleCache`。
+- 原题硬约束：未实现类似 AndroidVideoCache 的自建本地代理，严格按原题验收时 A8 技术约束不通过。
 
 ## MP4 边下边播
 
-```
+```text
 Media3 ProgressiveMediaSource
-  → 1. Range 请求文件头 → 解析 ftyp/moov atom
-  → 2. 如果 moov 在文件末尾 → Range 请求文件尾 → 获取 moov
-  → 3. 解析 moov → 得到 codec 配置、帧索引
-  → 4. 按播放位置 Range 请求 mdat 数据
-  → 5. CacheDataSource 缓存所有请求过的 Range
+  -> 通过 upstream DataSource 按需请求 MP4 数据
+  -> CacheDataSource 优先读取 SimpleCache
+  -> cache miss 时走 OkHttp upstream
+  -> 网络数据边返回给播放器，边写入 SimpleCache
 ```
 
-### MOOV 预缓存优化
+### MP4 尾部 moov 预缓存
 
-大 MP4 文件 (>5MB) 的 moov atom 通常在文件末尾。如果不预缓存，Media3 需要先远程拉取尾部才能开始解码 → 首帧慢。
+`Media3MiniPlayer.prepare()` 中对 MP4 执行 `preCacheMp4Tail()`：
 
-我们的优化: `preCacheMp4Tail()` — 在 `prepare()` 之前通过 CacheDataSource 拉取尾部 512KB 到本地缓存。
-
+```text
+if MP4:
+  HEAD 获取 Content-Length
+  如果文件大于 5MB:
+    读取尾部 512KB
+    写入 SimpleCache
 ```
-prepare() 流程:
-  → stop old player
-  → if MP4 && fileSize > 5MB:
-      → HEAD 请求获取 Content-Length
-      → CacheDataSource 请求 bytes=[last512KB-]
-      → 写入 SimpleCache (异步, 不阻塞 prepare)
-  → setMediaItem()
-  → prepare() — Media3 需要 moov → 从本地缓存毫秒级读取
-```
+
+这个优化用于处理 moov atom 位于文件尾部的大 MP4，减少播放器准备阶段再次远程拉取尾部元数据的概率。
+
+当前注意点：`preCacheMp4Tail()` 是同步调用，发生在 `setMediaItem()` 和 `prepare()` 之前。慢 CDN 或 HEAD/Range 变慢时，它可能推迟真正的播放准备。后续可把该逻辑前移到预加载阶段，或改成异步且不阻塞 active item prepare。
 
 ## HLS 边下边播
 
-HLS 天然支持边下边播——每个 segment 是独立的 .ts/.m4s 文件，播放器按需下载。
+HLS 本身以 playlist + segment 为单位拉流：
 
+```text
+HlsMediaSource
+  -> 下载 master/media playlist
+  -> 选择 variant / audio rendition
+  -> 按播放进度请求 segment
+  -> CacheDataSource 命中则读缓存
+  -> miss 则走网络并写入 SimpleCache
 ```
-Media3 HlsMediaSource
-  → 1. 下载 master playlist
-  → 2. 根据带宽选 variant
-  → 3. 下载 media playlist
-  → 4. 按顺序下载 .ts/.m4s segment
-  → 5. 当前 segment 播完 → 下载下一个
-  → 6. CacheDataSource 缓存所有 segment
-```
 
-HLS 的 segment 下载天然就是"Range 请求"（每个 segment 是独立的 HTTP 请求），且支持自适应码率（A10）。
-
-## 缓存与边下边播的协同
-
-```
-第 1 次播放:
-  Segment 1 [网络下载 → 解码 → SimpleCache 缓存]
-  Segment 2 [网络下载 → 解码 → SimpleCache 缓存]
-  ...
-
-第 2 次播放 (同一视频):
-  Segment 1 [SimpleCache 命中 → 零网络 → 解码]
-  Segment 2 [SimpleCache 命中 → 零网络 → 解码]
-  ...
-```
+项目额外提供 HLS 预热逻辑：解析 playlist，并在预算内缓存 key、init segment 和媒体 segment。该逻辑能提升后续播放命中率，但也可能在弱网或模拟器上和 active playback 争抢 I/O，需要用 metrics 验证收益。
 
 ## Buffer 策略
 
-动态按视频时长选择：
+当前代码使用固定 buffer 参数：
 
-| 参数 | 短视频 (<5min) | 长视频 (≥5min) |
-|------|---------------|----------------|
-| 最小缓冲 | 8s | 12s |
-| 最大前瞻缓冲 | 90s | 300s |
-| 首帧阈值 | 3s | 3s |
-| 卡顿恢复阈值 | 5s | 10s |
+| 参数 | 当前值 |
+|---|---:|
+| `MIN_BUFFER_MS` | 15,000 |
+| `MAX_BUFFER_MS` | 90,000 |
+| `BUFFER_FOR_PLAYBACK_MS` | 3,000 |
+| `BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS` | 8,000 |
 
-长视频 300s 前瞻窗口覆盖播放点前方 5 分钟内容，避免中后段 buffer 耗尽。HTTP 超时：30s read / 60s call + retryOnConnectionFailure，减少 CDN 抖动导致的 segment 超时。
+历史调试中曾尝试按长短视频动态切换 buffer，但当前源码未启用动态 buffer。
 
 ## Seek 策略
 
-Seek 使用 `stop()` + `prepare()` 完整重建 codec，而非 `seekTo()` 的轻量 flush。模拟器 `c2.goldfish.h264.decoder` 在 flush 后进入损坏状态（画面花屏/冻结），只有彻底销毁重建 codec 实例才能恢复。代价是 seek 延迟增加 ~300-500ms。
+当前 seek 分两种：
+
+- 在 fast-seekable window 内：使用 `exoPlayer.seekTo()`。
+- HLS 且目标不在预加载窗口内：执行 `stop()` + `setMediaItem(resource, position)` + `prepare()` 重建播放项。
+
+模拟器上 `c2.goldfish` 软解码器可能在 seek/flush/reconfigure 后出现雪花或冻结；2026-06-09 真机 smoke 未复现该问题。
+
+## 验收证据待补
+
+- MP4/HLS 播放过程中的 cache hit/miss 或 cache span 证据。
+- 首播与重复播放的网络字节对比。
+- seek 到已缓存区间和未缓存区间的耗时对比。
+- 断网/弱网下边播边缓存行为。
 
 ## 实现文件
 
-- [Media3MiniPlayer.kt](../app/src/main/java/com/example/minifeed/playback/Media3MiniPlayer.kt) (preCacheMp4Tail, prepare 流程, 动态 buffer)
-- [Media3CacheManager.kt](../app/src/main/java/com/example/minifeed/media/Media3CacheManager.kt) (CacheDataSource, HTTP 超时)
-- [Media3SourceFactory.kt](../app/src/main/java/com/example/minifeed/media/Media3SourceFactory.kt) (HLS/MP4 source 创建)
+- `android-app/app/src/main/java/com/example/minifeed/playback/Media3MiniPlayer.kt`
+- `android-app/app/src/main/java/com/example/minifeed/media/Media3CacheManager.kt`
+- `android-app/app/src/main/java/com/example/minifeed/media/Media3SourceFactory.kt`
+- `android-app/app/src/main/java/com/example/minifeed/playback/Media3PreloadController.kt`

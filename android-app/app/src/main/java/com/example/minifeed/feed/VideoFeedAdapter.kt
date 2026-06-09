@@ -195,9 +195,12 @@ class VideoFeedAdapter(
             val bound = item ?: return
             val active = bound.resource.id == state.activeResourceId
             activeResourceId = state.activeResourceId
-            view.loading.visibility = if (active && (state.preparing || state.buffering)) View.VISIBLE else View.GONE
+            val loadingActive = active && state.playWhenReady && (state.preparing || state.buffering)
+            val pausedActive = active && !state.playWhenReady && state.error == null
+            view.loading.visibility = if (loadingActive) View.VISIBLE else View.GONE
             view.centerIndicator.visibility = when {
                 active && state.error != null -> View.VISIBLE
+                pausedActive -> View.VISIBLE
                 active && !state.playing && !state.preparing && !state.buffering -> View.VISIBLE
                 else -> View.GONE
             }

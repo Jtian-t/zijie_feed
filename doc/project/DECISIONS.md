@@ -4,9 +4,9 @@
 
 Status: Accepted
 
-The new implementation uses AndroidX Media3 / ExoPlayer for playback, HLS, audio, seek, ABR, buffering and decoder lifecycle. This changes the original self-built-player constraint, but matches the current goal: a usable, reliable short-video app.
+The current implementation uses AndroidX Media3 / ExoPlayer for playback, HLS, audio, seek, ABR, buffering and decoder lifecycle. This intentionally changes the original self-built-player constraint, but matches the current goal: a usable and reliable short-video app.
 
-详见 [SELF_BUILT_TO_MEDIA3_MIGRATION.md](SELF_BUILT_TO_MEDIA3_MIGRATION.md) — 自研版经验传承与迁移分析。
+Impact: original assignment checks that require a self-built `MediaCodec + SurfaceView/TextureView + AudioTrack` playback core are not satisfied by this route.
 
 ## ADR-002: Single Active Player
 
@@ -26,20 +26,32 @@ Status: Accepted
 
 Cache and preload keys use normalized URL identity, not feed item id. Feed ids can repeat the same resource across 10,000 identities without wasting disk cache or causing duplicate network work.
 
-## ADR-005: Dynamic Buffer Strategy by Video Duration
+## ADR-005: Fixed Conservative Buffer Profile
 
 Status: Accepted
 
-Buffer parameters are selected dynamically based on video duration. Short videos (<5min) use aggressive parameters (8s min / 90s max / 5s rebuffer recovery). Long videos (≥5min) use conservative parameters (12s min / 300s max / 10s rebuffer recovery). This prevents mid-playback buffer exhaustion on 10+ minute videos while keeping short-video memory usage reasonable. The ExoPlayer is recreated when the duration category changes between videos.
+The current source uses one conservative Media3 `DefaultLoadControl` profile:
 
-## ADR-006: Track Selection Lock During Speed Playback
+- `MIN_BUFFER_MS = 15_000`
+- `MAX_BUFFER_MS = 90_000`
+- `BUFFER_FOR_PLAYBACK_MS = 3_000`
+- `BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 8_000`
+
+Earlier experiments explored duration-based dynamic buffers and a 300s long-video window. Those experiments are documented in `DEBUG_SESSION_2026-06-09.md`, but they are not the current source state.
+
+## ADR-006: HLS Segment Warming Is Enabled but Requires Evidence
+
+Status: Accepted with validation required
+
+The current preloader parses HLS playlists and can warm keys, init segments and media segments:
+
+- `ENABLE_FULL_HLS_MEDIA_SEGMENT_WARMING = true`
+- `ENABLE_HLS_ACTIVE_AHEAD_PRELOAD = true`
+
+Real-device smoke on 2026-06-09 did not reproduce the emulator snow/visual-loss issue, but weak-network and cache-contention evidence is still required before calling this fully accepted for performance validation.
+
+## ADR-007: Emulator Decoder Issues Are Not Treated as Real-Device Failures
 
 Status: Accepted
 
-When playback speed > 1x (long-press 2x), the `DefaultTrackSelector` is locked to the current video resolution via `setMaxVideoSize(currentWidth, currentHeight)`. This prevents HLS adaptive bitrate variant switches, which trigger codec reconfiguration that the emulator's `c2.goldfish.h264.decoder` cannot handle (reports `config failed => CORRUPTED`). Track selection is restored to `setMaxVideoSizeSd()` when speed returns to 1x.
-
-## ADR-007: Current Video Tail Warming Beyond ExoPlayer Buffer Window
-
-Status: Accepted
-
-`warmCurrentVideo()` preheats segments of the currently-playing long video (≥5min) that lie beyond ExoPlayer's buffer window (300s). It skips the first 300s of segments to avoid concurrent cache writes with ExoPlayer's own downloads, which would cause TS byte-stream corruption (`PesReader: Unexpected start code prefix`). Uses an independent coroutine Job so feed preloading cancellation does not affect current-video warming.
+The second-video snow/visual-loss symptom was observed in emulator-oriented logs and is consistent with `media.swcodec` / `c2.goldfish` soft-decoder behavior. User real-device smoke on 2026-06-09 did not reproduce it. Reports should track it as an emulator risk unless real-device evidence appears.

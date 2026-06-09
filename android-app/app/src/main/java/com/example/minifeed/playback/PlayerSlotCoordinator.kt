@@ -55,6 +55,7 @@ class PlayerSlotCoordinator(
                     activeAheadPreloadEndMs = latestPreloadStatus.activeAheadEndMs,
                     durationMs = playerState.durationMs,
                     playing = playerState.playing,
+                    playWhenReady = playerState.playWhenReady,
                     preparing = playerState.preparing,
                     buffering = playerState.buffering,
                     speed = playerState.speed,
@@ -129,6 +130,7 @@ class PlayerSlotCoordinator(
             preparing = true,
             buffering = false,
             playing = false,
+            playWhenReady = shouldPlay,
             speed = speed,
             error = null
         )
@@ -149,12 +151,15 @@ class PlayerSlotCoordinator(
     }
 
     fun togglePlayback() {
-        if (mutableState.value.playing) {
-            userPaused = true
-            player.pause()
-        } else {
-            userPaused = false
-            player.play()
+        when (PlaybackTogglePolicy.actionFor(mutableState.value)) {
+            PlaybackToggleAction.PAUSE -> {
+                userPaused = true
+                player.pause()
+            }
+            PlaybackToggleAction.PLAY -> {
+                userPaused = false
+                player.play()
+            }
         }
     }
 
@@ -179,6 +184,7 @@ class PlayerSlotCoordinator(
         player.release()
         mutableState.value = mutableState.value.copy(
             playing = false,
+            playWhenReady = false,
             buffering = false,
             preparing = false
         )
@@ -206,6 +212,6 @@ class PlayerSlotCoordinator(
 
     private companion object {
         const val MB = 1024L * 1024L
-        const val NEXT_ITEM_PRELOAD_DELAY_MS = 300L
+        const val NEXT_ITEM_PRELOAD_DELAY_MS = 0L
     }
 }

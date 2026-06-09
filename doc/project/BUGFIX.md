@@ -1,125 +1,109 @@
 # BUGFIX.md — Nova MiniFeed 踩坑记录
 
-## Bug #1: 切换视频时出现音频滋滋声/爆音
+更新时间：2026-06-09
 
-**现象**：上下滑动切换视频时，偶尔听到短暂的滋滋声或爆音。
+## 当前状态说明
 
-**根因**：`playbackParameters` 在 `prepare()` 之后设置，旧音频 session 与新 session 切换存在竞态窗口。
+本文件记录当前 Media3 路线仍然成立的踩坑结论。历史上尝试过的动态 buffer、`lockCurrentTrack()`、全量 seek 重建、回退增强预热等实验，详见 `DEBUG_SESSION_2026-06-09.md`；它们不是当前源码的完整现状。
 
-**修复**：`playbackParameters` 在 `prepare()` **之前**设置，`pitch=1f` 保持原音高。
+2026-06-09 真机 smoke 结论：模拟器上出现过的第二个视频雪花/画面丢失但声音继续问题，在真机上未复现。当前按模拟器软解码器风险记录。
 
----
+## Bug #1: 切换视频时音频滋滋声/爆音
 
-## Bug #2: 长按 2x 倍速播放效果不流畅
+**现象**：上下滑切换视频时，偶尔听到短暂滋滋声或爆音。
 
-**现象**：长按触发 2x 倍速后，声音变尖细刺耳。
+**根因**：切换 media item 时旧 audio session 和新 session 存在竞态；倍速参数若不指定 pitch，也会增加音频重采样压力。
 
-**根因**：`PlaybackParameters(speed)` 默认 `pitch = speed`。
+**当前修复**：
 
-**修复**：`PlaybackParameters(speed, 1f)`。
+```kotlin
+exoPlayer.stop()
+exoPlayer.setMediaItem(mediaItem, startPositionMs)
+exoPlayer.playWhenReady = playWhenReady
+exoPlayer.playbackParameters = PlaybackParameters(speed, 1f)
+exoPlayer.prepare()
+```
 
----
+**状态**：当前源码已按上述顺序执行。
 
-## Bug #3: 视频播放频繁卡顿和 rebuffer
+## Bug #2: 2x 倍速变声
 
-**现象**：播放-卡顿-播放-卡顿的恶性循环。
+**现象**：长按 2x 后声音变尖。
 
-**根因**：`BUFFER_FOR_PLAYBACK_MS` 太小（原为 500ms），buffer 参数过于激进。
+**根因**：`PlaybackParameters(speed)` 默认 pitch 跟随 speed。
 
-**修复**：MIN_BUFFER→8000, MAX_BUFFER→30000, PLAYBACK→3000, REBUFFER→5000。
+**当前修复**：统一使用 `PlaybackParameters(speed, 1f)` 保持音高。
 
-**后续改进**：动态 buffer 策略——长视频(≥5min)使用 300s 前瞻窗口。代码已实现但当前回退（见 `DEBUG_SESSION_2026-06-09.md`）。
+## Bug #3: Buffer 太激进导致频繁 rebuffer
 
----
+**现象**：早期参数过小，播放器很快进入 READY，但播放中容易频繁 rebuffer。
 
-## Bug #4: 评论输入框键盘无法正常弹出
+**当前修复**：使用固定保守 buffer profile：
 
-**根因**：`IME_FLAG_NO_EXTRACT_UI` 与部分输入法不兼容 + RecyclerView 触摸拦截竞态。
+| 参数 | 当前值 |
+|---|---:|
+| `MIN_BUFFER_MS` | 15,000 |
+| `MAX_BUFFER_MS` | 90,000 |
+| `BUFFER_FOR_PLAYBACK_MS` | 3,000 |
+| `BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS` | 8,000 |
 
-**修复**：`SHOW_IMPLICIT` + 150ms 延迟。
+**说明**：历史调试中尝试过按长短视频动态 buffer 和 300s 长视频窗口，但当前源码未启用。
 
----
+## Bug #4: 评论输入框和 Feed 手势冲突
 
-## Bug #5: HLS 视频首帧加载缓慢（自研路线历史）
+**现象**：评论面板打开后，输入框焦点、软键盘和 RecyclerView 触摸拦截可能互相影响。
 
-已迁移到 Media3。
+**当前处理**：
 
----
+- 评论面板可见时优先让评论面板处理触摸；
+- 输入框 touch 时调用 `requestDisallowInterceptTouchEvent(true)`；
+- `showComments()` 中延迟请求焦点并显示软键盘。
 
-## Bug #6: 长视频中后段多次转圈（PES start code 损坏）
+**待观察**：不同输入法兼容性仍需要真机覆盖。
 
-**现象**：12 分钟 HLS 长视频中后段频繁 buffering，日志大量 `PesReader: Unexpected start code prefix`。
+## Bug #5: 自研 HLS 首帧慢
 
-**根因**：`warmCurrentVideo` 与 ExoPlayer 并发写同一 cache entry → SimpleCache 竞态 → TS 字节流损坏。
+**现象**：自研 `MediaExtractor + MediaCodec + HLS segment reader` 路线中，HLS 首帧慢且兼容性问题多。
 
-**修复**：`warmCurrentVideo` 跳过前 300s segment。增强预热代码已实现但当前回退（模拟器上缓存竞态无法完全消除）。
+**根因**：自研 HLS 需要处理 playlist、variant、audio rendition、TS/fMP4、timestamp、seek、buffer starvation 等复杂细节。
 
----
+**当前修复**：迁移到 Media3 HLS 播放核心。该路线不满足原题自研播放内核硬约束，但更适合当前产品稳定性目标。
 
-## Bug #7: 长按倍速播放无效——UI 显示 2x 但实际 1x
+## Bug #6: 模拟器画面雪花/画面丢失但声音继续
 
-**现象**：长按触发 2x 后，UI 显示 "2.0x"，但视频立即恢复 1x。
+**现象**：模拟器上第二个视频或 seek/variant 切换后，可能出现视频雪花/冻结/画面丢失，但音频继续。
 
-**根因**：`ACTION_MOVE` 中 `if (speedActive) { setSpeed(1f) }` 在倍速触发后 10ms 内取消。长按触发门槛 `touchSlop`(~8dp) 在模拟器上过于苛刻。`longPressRunnable` 可能跨页面污染 speed。
+**判断**：结合日志和历史调试，原因更接近 `media.swcodec` / `c2.goldfish` 软解码器在 HLS、variant 切换、seek/flush 或 I/O 竞争下的视频 renderer 异常。
 
-**修复方案（已验证有效，当前未应用）**：
-1. 删除 ACTION_MOVE 中 `speedActive` 重置
-2. 长按取消门槛 `touchSlop` → `touchSlop * 4`
-3. `longPressRunnable` 增加 `!userSeeking` + `activeResourceId` 守卫
-4. `onStartTrackingTouch` 调用 `resetSpeed()`
+**当前状态**：2026-06-09 用户确认真机未复现。当前按模拟器风险记录，不作为真机主路径失败。
 
----
+**当前保护**：
 
-## Bug #8: 长按倍速导致解码器崩溃后画面冻结、声音正常
+- `onVideoCodecError` / 大量 dropped frames / 多次 rebuffer 会触发 `video_self_heal`；
+- self-heal 会 `stop()`、重新 `setMediaItem()`、`prepare()`，并限制到 SD 级别；
+- fatal decoder error 会触发 skip next。
 
-**现象**：2x 倍速 + HLS variant 切换 → codec CORRUPTED → 视频 decoder 崩溃但音频独立运行。
+## Bug #7: HLS 预加载与 active playback 资源竞争
 
-**根因**：模拟器 `c2.goldfish.h264.decoder` 在 2x + variant 切换触发 codec reconfig 时崩溃。
+**现象**：HLS segment 级预热可能在弱网或模拟器上和 active playback 抢网络、磁盘 I/O 或 `SimpleCache`。
 
-**修复方案（已验证有效，当前未应用）**：`setSpeed(2f)` 时 `lockCurrentTrack()` 锁定当前分辨率。⚠️ 必须在合适时机调用，不能每次 `setSpeed` 都触发 track 重选（会导致音频消失）。
+**当前状态**：当前源码开启 HLS full segment warming 和 HLS active-ahead preload。真机 smoke 正常，但需要 metrics 证明预加载收益没有换来更多 rebuffer。
 
----
+**验收建议**：
 
-## Bug #9: Seek 后画面雪花/冻结，再次 seek 无法恢复
-
-**现象**：拖动进度条后画面卡在雪花帧，再次 seek 无法修复。只有切走切回能恢复。
-
-**根因**：`exoPlayer.seekTo()` 只做 codec flush。模拟器软解码器在 flush 后进入损坏状态。
-
-**修复方案（部分有效，当前未应用）**：`seekTo()` → `stop()` + `setMediaItem()` + `prepare()` 完整重建。⚠️ `playWhenReady` 必须在 `prepare()` 之前设置；`stop()` 前不要设 `playWhenReady = false`（否则音频消失）。
-
----
-
-## Bug #10: 增强预热导致音频消失和闪帧
-
-**现象**：启用 HLS 解析 + segment 级预热后，视频闪帧、音频消失、app 崩溃（channel unrecoverably broken）。
-
-**根因**：增强预热（HLS playlist 解析 + CacheWriter 写 segment）与 ExoPlayer 的 CacheDataSource 产生 I/O 竞争 → TS 数据损坏。
-
-**修复**：回退到原始简单预热（byte-level，不解析 HLS）。增强预热代码保留在 git 历史中。
-
----
-
-## Bug #11: 部分视频加载缓慢
-
-**现象**：部分 HLS 源启动前需要长时间转圈等待。
-
-**根因**：原始预热只做简单的 byte 级下载，不解析 HLS playlist 结构。增强预热能加速但引入缓存竞态。
-
-**当前状态**：预热保持原始版本。HTTP 超时已放宽（30s/60s + retry）以减少 CDN 抖动影响。
-
----
+- 对比开启预加载前后的 `first_ready`；
+- 统计 `rebuffer_start` / `rebuffer_end`；
+- 统计 repeated-view cache hit/miss；
+- 在弱网限速下验证是否需要降低预热预算。
 
 ## 总结
 
-| Bug # | 状态 |
-|--------|------|
-| 1-5 | ✅ 已修复 |
-| 6 | ⚠️ 修复方案已验证，当前未应用（模拟器缓存竞态） |
-| 7 | ⚠️ 修复方案已验证，当前未应用（代码已回退） |
-| 8 | ⚠️ 修复方案已验证，当前未应用（需解决 track 重选副作用） |
-| 9 | ⚠️ 修复方案已验证，当前未应用（需解决音频消失副作用） |
-| 10 | ✅ 通过回退增强预热修复 |
-| 11 | ⚠️ 部分缓解（HTTP 超时放宽），根因需真机验证 |
-
-详见 [DEBUG_SESSION_2026-06-09.md](DEBUG_SESSION_2026-06-09.md) 完整调试记录。
+| 问题 | 当前状态 |
+|---|---|
+| 音频滋滋声/爆音 | 已通过 stop + prepare 顺序和 pitch=1f 缓解 |
+| 2x 变声 | 已修复 |
+| 频繁 rebuffer | 已改为固定保守 buffer profile，仍需设备数据 |
+| 评论输入 | 已做触摸和焦点处理，仍需多输入法验证 |
+| 自研 HLS 慢 | 当前改为 Media3 路线 |
+| 模拟器雪花 | 真机未复现，按模拟器风险处理 |
+| HLS 预加载竞争 | 当前开启，待 metrics 量化 |

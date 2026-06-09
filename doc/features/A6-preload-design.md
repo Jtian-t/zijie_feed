@@ -1,67 +1,69 @@
-# A6 智能预加载设计
+# A6 智能预加载设计与当前状态
+
+更新时间：2026-06-09
 
 ## 目标
 
-预加载分为两类，并且两类任务互相独立、可取消、可统计：
+预加载用于减少滑到下一条视频后的等待，并为当前播放项提供更靠后的缓存窗口。当前实现基于 Media3 `CacheDataSource` / `CacheWriter`，不是自研 extractor 或本地代理。
 
-1. **后续视频预热**：当前视频被选中后，预热 `activeIndex + 1..3` 的视频，降低滑到下一条后的首帧等待。
-2. **当前视频后段预热**：播放当前视频时，根据当前播放位置和真实 buffer 位置，主动预热更靠后的区间，降低长视频中后段 seek 或继续播放时的等待。
+## 当前调度模型
 
-本轮只完成代码路径和静态校验，未做真机弱网/播放验收。
+`Media3PreloadController` 有两类任务：
 
-## 调度模型
-
-`Media3PreloadController` 使用两条任务队列：
-
-| 队列 | 类型 | 触发 | 取消 |
+| 队列 | 类型 | 触发 | 取消/保护 |
 |---|---|---|---|
-| `nextItemsJob` | `PreloadKind.NEXT_ITEM` | `PlayerSlotCoordinator.selectPage()` 调用 `onActiveItemChanged()` | 切换页面、后台、release |
-| `activeAheadJob` | `PreloadKind.ACTIVE_AHEAD` | 播放进度更新后调用 `onActivePlaybackProgress()` | 新的 active-ahead 计划、后台、release |
+| `nextItemsJob` | `PreloadKind.NEXT_ITEM` | `PlayerSlotCoordinator.selectPage()` 后立即调用 `onActiveItemChanged()`（与播放并行） | 新页面选择、后台、release；播放器 preparing/buffering 时取消 |
+| `activeAheadJob` | `PreloadKind.ACTIVE_AHEAD` | 播放进度更新后调用 `onActivePlaybackProgress()` | 新 active-ahead 计划、后台、release；播放 busy 时取消 |
 
 后续视频预热参数：
 
-| 位置 | 预算 |
+| 位置 | 当前预算 |
 |---|---:|
-| `activeIndex + 1` | 3 MB |
-| `activeIndex + 2` | 1 MB |
-| `activeIndex + 3` | 1 MB |
+| `activeIndex + 1` | 8 MB |
+| `activeIndex + 2` | 3 MB |
+| `activeIndex + 3` | 3 MB |
 
-当前视频后段预热参数：
+当前视频 active-ahead 参数：
 
-| 参数 | 值 |
+| 参数 | 当前值 |
 |---|---:|
-| 触发间隔 | 目标位置比当前 buffer 至少领先 12s |
+| 触发条件 | 目标位置比当前真实 buffer 至少领先 12s |
 | 目标位置 | 当前播放位置 + 45s |
-| MP4 单次预算 | 4 MB |
-| HLS 策略 | 当前视频 active-ahead 暂停；后续视频仍可预热 playlist/key/init/明确 byte-range |
+| 单次预算 | 4 MB |
 | 冷却 | 8s |
-| 去重 | 同一资源目标位置至少前进 15s 才允许下一次 active-ahead |
-| 播放保护 | 播放器 preparing/buffering 时取消预热；切页后延迟 1.5s 再启动后续视频预热 |
+| 去重 | 同一资源目标位置至少前进 15s 才允许下一次 |
 
-## HLS 安全策略
+## HLS 预热状态
 
-HLS 不再做任意长度的半截 TS 片段缓存，因为之前出现过 `PesReader Unexpected start code prefix`、音频噪声、画面异常等风险。当前策略是：
+当前源码状态：
 
-- master playlist、media playlist、key、init segment 可进入预热；
-- 有明确 `EXT-X-BYTERANGE` 且能完整落入预算的段可缓存；
-- 没有明确 byte-range 的普通媒体段默认跳过；
-- `ENABLE_FULL_HLS_MEDIA_SEGMENT_WARMING = false`，后续真机验证稳定后才能打开。
-- `ENABLE_HLS_ACTIVE_AHEAD_PRELOAD = false`，因为当前视频 HLS active-ahead 如果只能反复预热 playlist，会和播放读取抢 IO，导致 rebuffer 增多。
-- 后续视频 HLS 预热只在当前播放稳定后启动，避免和首帧加载、rebuffer 抢同一个缓存/网络通道。
+- `ENABLE_FULL_HLS_MEDIA_SEGMENT_WARMING = true`
+- `ENABLE_HLS_ACTIVE_AHEAD_PRELOAD = true`
+- 解析 master/media playlist；
+- 选择与当前播放高度接近的 variant，缺省时选择低码率 variant；
+- 可预热 media playlist、audio rendition、key、init segment 和普通媒体 segment；
+- segment 级去重使用 `key@offset:length`。
+
+风险：HLS segment 预热可能在弱网或模拟器上与 active playback 争抢网络、磁盘 I/O 或 `SimpleCache` 写入。2026-06-09 真机 smoke 未复现第二个视频雪花/画面丢失问题，但仍需用 metrics 证明预加载收益大于 I/O 竞争成本。
 
 ## UI 显示
 
-`FeedPlaybackState` 新增：
+`FeedPlaybackState` 包含：
 
 - `bufferedPositionMs`
 - `fastSeekableStartMs`
 - `fastSeekableEndMs`
 - `activeAheadPreloadEndMs`
+- `cacheBudgetSummary`
 
-进度条 secondary progress 使用 `max(fastSeekableEndMs, activeAheadPreloadEndMs)`。其中：
+进度条 secondary progress 使用 `max(fastSeekableEndMs, activeAheadPreloadEndMs)`。
 
-- `fastSeekableEndMs` 来自 ExoPlayer 真实 buffer 位置，表示当前可快速 seek 的安全窗口；
-- `activeAheadPreloadEndMs` 来自业务预热任务完成后的目标区间，表示后段已有缓存准备。
+## 验收证据待补
+
+- 预加载命中后下一条首帧耗时；
+- 预加载期间 active playback 的 rebuffer 数量；
+- HLS segment 预热的 cache hit/miss；
+- 弱网下是否需要降低预热窗口或关闭 HLS full segment 预热。
 
 ## 代码位置
 

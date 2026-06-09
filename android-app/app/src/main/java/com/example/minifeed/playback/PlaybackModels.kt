@@ -13,6 +13,7 @@ data class FeedPlaybackState(
     val cacheBudgetSummary: String = "",
     val durationMs: Long = 1L,
     val playing: Boolean = false,
+    val playWhenReady: Boolean = true,
     val preparing: Boolean = false,
     val buffering: Boolean = false,
     val videoHeight: Int = 0,
@@ -21,6 +22,17 @@ data class FeedPlaybackState(
     val error: String? = null,
     val discoverySummary: String = ""
 )
+
+enum class PlaybackToggleAction {
+    PLAY,
+    PAUSE
+}
+
+object PlaybackTogglePolicy {
+    fun actionFor(state: FeedPlaybackState): PlaybackToggleAction {
+        return if (state.playWhenReady) PlaybackToggleAction.PAUSE else PlaybackToggleAction.PLAY
+    }
+}
 
 data class PlaybackSnapshot(
     val index: Int,

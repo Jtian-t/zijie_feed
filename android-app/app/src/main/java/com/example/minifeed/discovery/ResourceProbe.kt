@@ -4,6 +4,7 @@ import com.example.minifeed.data.SourceType
 import com.example.minifeed.data.VideoResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.minifeed.network.RetryInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -26,6 +27,7 @@ class ResourceProbe(
         .connectTimeout(2500, TimeUnit.MILLISECONDS)
         .readTimeout(3500, TimeUnit.MILLISECONDS)
         .callTimeout(5000, TimeUnit.MILLISECONDS)
+        .addInterceptor(RetryInterceptor(maxRetries = 2, backoffMs = 800L))
         .build()
 ) {
     suspend fun probe(resource: VideoResource): ProbeResult = withContext(Dispatchers.IO) {

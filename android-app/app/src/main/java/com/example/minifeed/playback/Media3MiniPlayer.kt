@@ -111,6 +111,7 @@ class Media3MiniPlayer(
             fastSeekableEndMs = startPositionMs,
             durationMs = resource.durationMs.coerceAtLeast(1L),
             playing = false,
+            playWhenReady = playWhenReady,
             preparing = true,
             buffering = false,
             speed = speed,
@@ -195,13 +196,17 @@ class Media3MiniPlayer(
     }
 
     fun play() {
+        player?.playWhenReady = true
         player?.play()
-        mutableState.value = mutableState.value.copy(playing = true, error = null)
+        lastPlayWhenReady = true
+        mutableState.value = mutableState.value.copy(playWhenReady = true, error = null)
     }
 
     fun pause() {
+        player?.playWhenReady = false
         player?.pause()
-        mutableState.value = mutableState.value.copy(playing = false)
+        lastPlayWhenReady = false
+        mutableState.value = mutableState.value.copy(playing = false, playWhenReady = false)
     }
 
     fun seekTo(positionMs: Long): SeekDecision {
@@ -263,7 +268,7 @@ class Media3MiniPlayer(
             index = activeIndex,
             resourceId = resource.id,
             positionMs = exo?.currentPosition ?: mutableState.value.positionMs,
-            playWhenReady = exo?.playWhenReady ?: mutableState.value.playing,
+            playWhenReady = exo?.playWhenReady ?: mutableState.value.playWhenReady,
             speed = mutableState.value.speed
         )
     }
@@ -281,6 +286,7 @@ class Media3MiniPlayer(
         activeResource = null
         mutableState.value = mutableState.value.copy(
             playing = false,
+            playWhenReady = false,
             preparing = false,
             buffering = false
         )
@@ -452,7 +458,7 @@ class Media3MiniPlayer(
                         bufferedPositionMs = bufferedPosition(exo, resource),
                         fastSeekableStartMs = fastWindow.startMs,
                         fastSeekableEndMs = fastWindow.endMs
-                    )
+                    ).withPlayIntent(exo)
                     if (resource != null && firstReadyReported && rebufferStartedMs == null) {
                         rebufferStartedMs = System.currentTimeMillis()
                         rebufferStartPositionMs = position
@@ -491,7 +497,7 @@ class Media3MiniPlayer(
                         buffering = false,
                         playing = exo?.isPlaying == true,
                         error = null
-                    )
+                    ).withPlayIntent(exo)
                     if (!firstReadyReported && resource != null) {
                         firstReadyReported = true
                         metrics.playback(
@@ -525,7 +531,7 @@ class Media3MiniPlayer(
                     mutableState.value = mutableState.value.copy(
                         playing = false,
                         buffering = false
-                    )
+                    ).withPlayIntent(exo)
                     metrics.playback(
                         PlaybackMetric(
                             event = "idle",
@@ -537,7 +543,7 @@ class Media3MiniPlayer(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            mutableState.value = mutableState.value.copy(playing = isPlaying, buffering = false)
+            mutableState.value = mutableState.value.copy(playing = isPlaying).withPlayIntent(player)
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -546,6 +552,7 @@ class Media3MiniPlayer(
             reportRebufferEndIfNeeded(player, resource)
             mutableState.value = mutableState.value.copy(
                 playing = false,
+                playWhenReady = false,
                 preparing = false,
                 buffering = false,
                 bufferedPositionMs = 0L,
@@ -669,6 +676,7 @@ class Media3MiniPlayer(
         lastWeakNetworkDecision = forcedDecision
         weakNetworkPolicy.onVariantSwitch()
         exoPlayer.playWhenReady = shouldPlay
+        lastPlayWhenReady = shouldPlay
         exoPlayer.playbackParameters = PlaybackParameters(mutableState.value.speed, 1f)
         exoPlayer.prepare()
     }
@@ -749,6 +757,7 @@ class Media3MiniPlayer(
                         durationMs = duration,
                         videoHeight = lastReportedVideoHeight,
                         playing = exo.isPlaying,
+                        playWhenReady = exo.playWhenReady,
                         buffering = exo.playbackState == Player.STATE_BUFFERING,
                         speed = exo.playbackParameters.speed
                     )
@@ -771,6 +780,10 @@ class Media3MiniPlayer(
         val position = exo?.currentPosition?.coerceIn(0L, duration) ?: mutableState.value.positionMs
         val buffered = bufferedPosition(exo, resource)
         return FastSeekableWindowStrategy.compute(duration, position, buffered, resource?.sourceType)
+    }
+
+    private fun FeedPlaybackState.withPlayIntent(exo: ExoPlayer?): FeedPlaybackState {
+        return copy(playWhenReady = exo?.playWhenReady ?: playWhenReady)
     }
 
     private companion object {

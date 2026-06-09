@@ -57,7 +57,7 @@ Page N+2: 静态 UI
 
 - **主线程**: 只有 UI 布局和触摸事件, 播放/解码在 Media3 内部线程
 - **GC**: 单 player 复用, 不频繁创建/销毁, 减少 GC 压力
-- **内存**: 单 player 内存在可控范围内 (codec + buffer ≤ 50MB)
+- **内存**: 单 player 复用降低 codec/buffer 抖动；具体 heap、codec 和 buffer 峰值仍需用 profiler 或 `gfxinfo` 设备数据补证，不能仅凭代码宣称 `≤50MB`
 - **预加载**: 后台 IO 协程, 不阻塞主线程
 
 ## 验收标准

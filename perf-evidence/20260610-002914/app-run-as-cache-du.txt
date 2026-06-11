@@ -1,0 +1,16 @@
+﻿14M	cache/media3-playback-cache-v3/2
+11M	cache/media3-playback-cache-v3/5
+19M	cache/media3-playback-cache-v3/0
+13M	cache/media3-playback-cache-v3/7
+17M	cache/media3-playback-cache-v3/4
+16M	cache/media3-playback-cache-v3/1
+12M	cache/media3-playback-cache-v3/9
+7.8M	cache/media3-playback-cache-v3/6
+23M	cache/media3-playback-cache-v3/3
+9.2M	cache/media3-playback-cache-v3/8
+142M	cache/media3-playback-cache-v3
+2.8M	cache/video-cache
+29M	cache/hls-segment-cache
+1.0M	cache/mp4-playback
+3.5M	cache/hls-segment-reader
+179M	cache

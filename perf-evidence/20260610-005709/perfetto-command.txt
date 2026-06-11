@@ -1,0 +1,1 @@
+﻿perfetto --background-wait -o /data/misc/perfetto-traces/minifeed_200_swipes_full.perfetto-trace -t 80s -b 512mb -s 1024mb --app com.example.minifeed gfx view input wm am sched freq idle

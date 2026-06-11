@@ -1,0 +1,7 @@
+﻿adb : du: /data/data/com.example.minifeed/cache: Permission denied
+At line:2 char:65
++ ... t-dir.txt'; adb -s d88b364a shell du -h /data/data/com.example.minife ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (du: /data/data/...rmission denied:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

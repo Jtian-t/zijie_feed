@@ -1,0 +1,9 @@
+﻿
+
+FullName      : D:\claude_program\Feed_vedio_ceode2\perf-evidence\20260610-005709\minifeed_200_swipes_full.perfetto-tra
+                ce
+Length        : 615253191
+LastWriteTime : 2026/6/10 1:00:02
+
+
+

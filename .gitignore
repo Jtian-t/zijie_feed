@@ -22,3 +22,7 @@ local.properties
 *.log
 *.apk
 *.aab
+
+# Large local traces / generated slide workspaces
+*.perfetto-trace
+outputs/

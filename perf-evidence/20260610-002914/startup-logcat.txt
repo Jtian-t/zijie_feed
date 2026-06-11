@@ -1,0 +1,10 @@
+﻿--------- beginning of main
+06-10 00:29:36.736 D/MiniFeedDiscovery(14442): verified=8 rejected=0 resources=8
+06-10 00:29:36.944 D/MiniFeedPlayback(14442): event=prepare item=bbb-mux-hls pos=0 elapsed=null detail=HLS https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+06-10 00:29:36.945 D/MiniFeedPlayback(14442): event=page_selected item=bbb-mux-hls pos=null elapsed=null detail=initial
+06-10 00:29:36.945 D/MiniFeedPlayback(14442): select index=0 reason=initial
+06-10 00:29:36.968 D/MiniFeedPlayback(14442): event=network_quality item=bbb-mux-hls pos=null elapsed=null detail=quality=UNKNOWN lowest=true maxH=360 bps=2400000 waiting for bandwidth estimate
+06-10 00:29:36.968 D/MiniFeedPlayback(14442): event=bandwidth_estimate item=bbb-mux-hls pos=null elapsed=null detail=bps=2400000 loadMs=0 bytes=0
+06-10 00:29:37.233 D/MiniFeedPlayback(14442): event=video_format item=bbb-mux-hls pos=null elapsed=null detail=w=320 h=184 bitrate=246440 codecs=avc1.42C00D
+06-10 00:29:37.375 D/MiniFeedPlayback(14442): event=first_ready item=bbb-mux-hls pos=null elapsed=439 detail=null
+06-10 00:29:37.400 D/MiniFeedPreload(14442): item=bbb-mux-hls type=HLS detail=ACTIVE_AHEAD hls warmed 0B playlists=1 segments=4 skippedSegments=1

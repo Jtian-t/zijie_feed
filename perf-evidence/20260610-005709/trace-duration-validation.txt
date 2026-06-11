@@ -1,0 +1,8 @@
+trace_file=D:\claude_program\Feed_vedio_ceode2\perf-evidence\20260610-005709\minifeed_200_swipes_full.perfetto-trace
+bytes=615253191
+packets=195784
+ftrace_bundles=17107
+ftrace_events_with_ts=12339661
+ftrace_min_ns=1308901835982836
+ftrace_max_ns=1308981763597597
+ftrace_duration_s=79.927614761

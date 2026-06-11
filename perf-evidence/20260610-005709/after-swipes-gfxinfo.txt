@@ -1,0 +1,429 @@
+﻿Applications Graphics Acceleration Info:
+Uptime: 773650396 Realtime: 1309004554
+
+** Graphics info for pid 22286 [com.example.minifeed] **
+
+Stats since: 773547525143713ns
+Total frames rendered: 15094
+Janky frames: 1 (0.01%)
+Janky frames (legacy): 474 (3.14%)
+50th percentile: 5ms
+90th percentile: 5ms
+95th percentile: 7ms
+99th percentile: 13ms
+Number Missed Vsync: 0
+Number High input latency: 30150
+Number Slow UI thread: 1
+Number Slow bitmap uploads: 0
+Number Slow issue draw commands: 0
+Number Frame deadline missed: 1
+Number Frame deadline missed (legacy): 1
+HISTOGRAM: 5ms=14062 6ms=178 7ms=334 8ms=34 9ms=14 10ms=6 11ms=104 12ms=144 13ms=106 14ms=28 15ms=12 16ms=2 17ms=14 18ms=10 19ms=6 20ms=12 21ms=8 22ms=0 23ms=2 24ms=2 25ms=2 26ms=0 27ms=0 28ms=0 29ms=0 30ms=0 31ms=0 32ms=6 34ms=4 36ms=0 38ms=0 40ms=0 42ms=0 44ms=0 46ms=0 48ms=2 53ms=0 57ms=0 61ms=2 65ms=0 69ms=0 73ms=0 77ms=0 81ms=0 85ms=0 89ms=0 93ms=0 97ms=0 101ms=0 105ms=0 109ms=0 113ms=0 117ms=0 121ms=0 125ms=0 129ms=0 133ms=0 150ms=0 200ms=0 250ms=0 300ms=0 350ms=0 400ms=0 450ms=0 500ms=0 550ms=0 600ms=0 650ms=0 700ms=0 750ms=0 800ms=0 850ms=0 900ms=0 950ms=0 1000ms=0 1050ms=0 1100ms=0 1150ms=0 1200ms=0 1250ms=0 1300ms=0 1350ms=0 1400ms=0 1450ms=0 1500ms=0 1550ms=0 1600ms=0 1650ms=0 1700ms=0 1750ms=0 1800ms=0 1850ms=0 1900ms=0 1950ms=0 2000ms=0 2050ms=0 2100ms=0 2150ms=0 2200ms=0 2250ms=0 2300ms=0 2350ms=0 2400ms=0 2450ms=0 2500ms=0 2550ms=0 2600ms=0 2650ms=0 2700ms=0 2750ms=0 2800ms=0 2850ms=0 2900ms=0 2950ms=0 3000ms=0 3050ms=0 3100ms=0 3150ms=0 3200ms=0 3250ms=0 3300ms=0 3350ms=0 3400ms=0 3450ms=0 3500ms=0 3550ms=0 3600ms=0 3650ms=0 3700ms=0 3750ms=0 3800ms=0 3850ms=0 3900ms=0 3950ms=0 4000ms=0 4050ms=0 4100ms=0 4150ms=0 4200ms=0 4250ms=0 4300ms=0 4350ms=0 4400ms=0 4450ms=0 4500ms=0 4550ms=0 4600ms=0 4650ms=0 4700ms=0 4750ms=0 4800ms=0 4850ms=0 4900ms=0 4950ms=0
+50th gpu percentile: 2ms
+90th gpu percentile: 2ms
+95th gpu percentile: 3ms
+99th gpu percentile: 4ms
+GPU HISTOGRAM: 1ms=3354 2ms=10734 3ms=820 4ms=120 5ms=50 6ms=2 7ms=0 8ms=0 9ms=4 10ms=6 11ms=4 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 4950ms=0
+
+Pipeline=Skia (OpenGL)
+Memory policy:
+  Max surface area: 2592000
+  Max resource usage: 248.83MB (x48)
+  Background retention: 50% (altUiHidden = true)
+  GPU Context timeout: 10
+Contexts: 1 (stopped = 0)
+CPU Caches:
+  Glyph Cache: 193.49 KB (1 entry)
+  Glyph Count: 30 
+Total CPU memory usage:
+  198131 bytes, 193.49 KB (0.00 bytes is purgeable)
+GPU Caches:
+  Other:
+    Other: 6.17 KB (1 entry)
+  Image:
+    Texture: 441.12 KB (14 entries)
+  Scratch:
+    Texture: 2.00 MB (1 entry)
+    Buffer Object: 48.00 KB (1 entry)
+Total GPU memory usage:
+  2604336 bytes, 2.48 MB (441.12 KB is purgeable)
+Detail dimensions: 
+Buffer Object:				49152		{0x0}	1
+Texture:				2097152		{2048x1024}	1
+Texture:				63504		{126x126}	6
+Texture:				8836		{47x47}	8
+
+GraphicBufferAllocator buffers:
+            Handle |         Size |     W (Stride) x H | Layers |   Format |      Usage | Requestor
+0xb400007095483280 | 10200.00 KiB | 1080 (1088) x 2400 |      1 |        1 | 0x10000900 | VRI[MainActivity]#4(BLAST Consumer)4
+0xb400007095484870 | 10200.00 KiB | 1080 (1088) x 2400 |      1 |        1 | 0x10000900 | VRI[MainActivity]#4(BLAST Consumer)4
+0xb400007095484fc0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb40000709549eb80 | 10200.00 KiB | 1080 (1088) x 2400 |      1 |        1 | 0x10000900 | VRI[MainActivity]#4(BLAST Consumer)4
+0xb40000709549fd80 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954a2de0 | 10200.00 KiB | 1080 (1088) x 2400 |      1 |        1 | 0x10000900 | VRI[MainActivity]#4(BLAST Consumer)4
+0xb4000070954a35c0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954a79d0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954a8b40 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954a9dd0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954aa400 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954ac0b0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954ac650 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954ada90 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954b0b80 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954b6070 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954b6190 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954b8110 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954b94c0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954bac60 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954bb7a0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954bb830 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954bf070 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c00c0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c0300 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c16b0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c1740 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c1860 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c2670 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c2af0 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c3000 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c3120 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c3510 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c3630 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+0xb4000070954c5a30 |      unknown |  864 ( 896) x  496 |      1 | 7FA30C06 | 0x10000030400b00 | 3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200
+Total allocated by GraphicBufferAllocator (estimate): 40800.00 KB
+Imported gralloc buffers:
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535954, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535948, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535943, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535945, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535942, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535941, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535946, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535940, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535938, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535944, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535937, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535936, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535935, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535960, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535933, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535932, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535930, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535957, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535953, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535951, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535956, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535952, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535952, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535938, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:VRI[MainActivity]#4(BLAST Consumer)4, id:535711, size:10276.00KiB, w/h:1080x2400, usage: 0x10000900, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: true
+	planes: R/G/B/A:	 w/h:1080x2400, stride:4352 bytes, size:10522624
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535948, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535949, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535957, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535947, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535958, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535958, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535956, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535955, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535953, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535954, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535951, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535959, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535931, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535960, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535950, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535949, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535943, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535942, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535933, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535940, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535946, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535941, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535944, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535937, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535939, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535936, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535934, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535935, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535945, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535950, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535947, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535932, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535931, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535955, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535959, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:VRI[MainActivity]#4(BLAST Consumer)4, id:535717, size:10276.00KiB, w/h:1080x2400, usage: 0x10000900, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: true
+	planes: R/G/B/A:	 w/h:1080x2400, stride:4352 bytes, size:10522624
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535934, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:VRI[MainActivity]#4(BLAST Consumer)4, id:535716, size:10276.00KiB, w/h:1080x2400, usage: 0x10000900, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: true
+	planes: R/G/B/A:	 w/h:1080x2400, stride:4352 bytes, size:10522624
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535939, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10810000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:3b9c0b2 SurfaceView[com.example.minifeed/com.example.minifeed.MainActivity]#200(BLAST Consumer)200, id:535930, size:688.00KiB, w/h:864x496, usage: 0x10000030400b00, req fmt:2141391878, fourcc/mod:842094158/360287970189639681, dataspace: 0x10c10000, compressed: true
+	planes:  w/h:864x496, stride:896 bytes, size:458752
+	         w/h:432x248, stride:896 bytes, size:229376
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
+	        QTI#20004:	 w/h:864x496, stride:64 bytes, size:4096
++ name:VRI[MainActivity]#4(BLAST Consumer)4, id:535710, size:10276.00KiB, w/h:1080x2400, usage: 0x10000900, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: true
+	planes: R/G/B/A:	 w/h:1080x2400, stride:4352 bytes, size:10522624
+Total imported by gralloc: 83760.00KiB
+
+Profile data in ms:
+
+	com.example.minifeed/com.example.minifeed.MainActivity/android.view.ViewRootImpl@fcecab0 (visibility=0)
+View hierarchy:
+
+  com.example.minifeed/com.example.minifeed.MainActivity/android.view.ViewRootImpl@fcecab0
+  75 views, 125.84 kB of render nodes
+
+
+  Dynamic VRI BBQ Log.  render_draw: false  hdr_dimmer: false  blur_blend: false  hwui_window_decor: false  sync_barrier: false
+
+Total ViewRootImpl   : 1
+Total attached Views : 75
+Total RenderNode     : 125.84 kB (used) / 253.88 kB (capacity)
+

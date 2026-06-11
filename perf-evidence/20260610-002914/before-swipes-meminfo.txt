@@ -1,0 +1,67 @@
+﻿Applications Memory Usage (in Kilobytes):
+Uptime: 771865278 Realtime: 1307219436
+
+** MEMINFO in pid 14442 [com.example.minifeed] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    22946    22740      128       55    24500    51900    34456    13808
+  Dalvik Heap    11923    10504     1344        9    17628    39131     9783    29348
+ Dalvik Other    17549     4616       60        0    30568                           
+        Stack     3808     3808        0        0     3816                           
+       Ashmem      391        0        0        0     2416                           
+      Gfx dev     2536     2536        0        0     2540                           
+    Other dev       49        0       48        0      732                           
+     .so mmap     7686      420     3036        4    60172                           
+    .jar mmap     8411        0     5144        0    55924                           
+    .apk mmap      354        0      216        0     2208                           
+    .ttf mmap     2270        0     1460        0     5716                           
+    .dex mmap      183        0      100        0     1360                           
+    .oat mmap       13        0        0        0     2484                           
+    .art mmap     8352     7692      508        3    22088                           
+   Other mmap      162        4       76        0     1472                           
+   EGL mtrack    41104    41104        0        0    41104                           
+    GL mtrack      492      492        0        0      492                           
+      Unknown    15927    15688      212        4    16688                           
+        TOTAL   144231   109604    12332       75   291908    91031    44239    43156
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    18704                          39716
+         Native Heap:    22740                          24500
+                Code:    10512                         153736
+               Stack:     3808                           3816
+            Graphics:    44132                          44136
+       Private Other:    22040
+              System:    22295
+             Unknown:                                   26004
+ 
+           TOTAL PSS:   144231            TOTAL RSS:   291908       TOTAL SWAP PSS:       75
+ 
+ Objects
+               Views:       80         ViewRootImpl:        1
+         AppContexts:        5           Activities:        1
+              Assets:       32        AssetManagers:        0
+       Local Binders:       34        Proxy Binders:      104
+       Parcel memory:       16         Parcel count:       64
+    Death Recipients:        4             WebViews:        0
+ 
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+   Bitmap (malloced):       80                           5969
+    Other (malloced):      811                             75
+ Other (nonmalloced):      143                            105
+ 
+ SQL
+         MEMORY_USED:      192
+  PAGECACHE_OVERFLOW:      131          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4      132             60    41    26     6  /data/user/0/com.example.minifeed/databases/exoplayer_internal.db
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+             41            27            68  /data/user/0/com.example.minifeed/databases/exoplayer_internal.db
